@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 import math
 import numpy as np
+from scipy import optimize, spatial
 
-from morpho_deconv.graphs import heuristic_mix_op
+from morpho_deconv.graphs import estimate_spot_pitch, heuristic_mix_op
 from morpho_deconv.types import STRATUM_MASK, SpatialSlide
 
 
@@ -185,6 +187,70 @@ class MorphoBayesianDeconvolver:
         p_est = w_est / np.maximum(w_est.sum(axis=1, keepdims=True), 1e-12)
         return w_est, p_est
 
+    def solve_nnls(self, slide: SpatialSlide) -> tuple[np.ndarray, np.ndarray]:
+        """External baseline: per-spot Non-Negative Least Squares (NNLS) deconvolution."""
+        x = slide.counts.astype(np.float64)
+        g_ref = self.ref_g * self.umi_scale  # (C, G)
+        a_mat = g_ref.T  # (G, C)
+        s_spots = x.shape[0]
+        w_est = np.zeros((s_spots, self.n_types), dtype=np.float64)
+        for s in range(s_spots):
+            w_s, _ = optimize.nnls(a_mat, x[s])
+            w_est[s] = np.maximum(w_s, 1e-6)
+        p_est = w_est / np.maximum(w_est.sum(axis=1, keepdims=True), 1e-12)
+        return w_est, p_est
+
+    def solve_spotclean_twostep(self, slide: SpatialSlide) -> tuple[np.ndarray, np.ndarray]:
+        """External baseline: SpotClean-style two-step global decontamination -> NB deconvolution.
+
+        Step 1 estimates ambient background and a global isotropic bleed fraction purely from
+        observable tissue and peripheral off-tissue glass UMI totals, then applies regularized
+        matrix decontamination to produce cleaned counts X_clean.
+        Step 2 runs standard expression-only NB deconvolution (M0) on X_clean.
+        Zero histology, zero ground truth.
+        """
+        x = slide.counts.astype(np.float64)
+        s_n, g_n = x.shape
+        pitch = estimate_spot_pitch(slide.coords)
+
+        # Estimate ambient profile and global isotropic bleed rate from off-tissue spots if present
+        if slide.off_counts is not None and slide.off_counts.shape[0] >= 5:
+            off_tot = slide.off_counts.sum(axis=1)
+            q25 = np.percentile(off_tot, 25)
+            far = off_tot <= max(q25, 1.0)
+            amb = slide.off_counts[far].mean(axis=0) if np.any(far) else slide.off_counts.mean(axis=0)
+            t_med = max(float(np.median(x.sum(axis=1))), 1.0)
+            excess = max(float(np.percentile(off_tot, 85) - q25), 0.0)
+            beta_glob = float(np.clip(excess / (0.35 * max(t_med - q25, 1.0)), 0.05, 0.25))
+        else:
+            mean_prof = x.mean(axis=0)
+            amb = 0.06 * np.median(x.sum(axis=1)) * (mean_prof / max(float(mean_prof.sum()), 1e-8))
+            beta_glob = 0.12
+
+        # Isotropic Gaussian spot-swapping kernel (SpotClean-style)
+        rad = 2.1 * pitch
+        pairs = spatial.cKDTree(slide.coords).query_pairs(r=rad, output_type="ndarray")
+        k_iso = np.zeros((s_n, s_n), dtype=np.float64)
+        if pairs.size > 0:
+            r_idx = np.concatenate([pairs[:, 0], pairs[:, 1]])
+            c_idx = np.concatenate([pairs[:, 1], pairs[:, 0]])
+            d = np.linalg.norm(slide.coords[r_idx] - slide.coords[c_idx], axis=1)
+            w_k = np.exp(-0.5 * (d / (0.85 * pitch)) ** 2)
+            k_iso[r_idx, c_idx] = w_k
+            row_sum = k_iso.sum(axis=1, keepdims=True)
+            k_iso = np.divide(k_iso, np.maximum(row_sum, 1e-12))
+
+        m_sc = (1.0 - beta_glob) * np.eye(s_n, dtype=np.float64) + beta_glob * k_iso
+        # Tikhonov-regularized inversion to decontaminate tissue counts without exploding variance
+        x_sub = np.maximum(x - 0.85 * amb[None, :], 0.0)
+        x_clean = np.linalg.solve(m_sc.T @ m_sc + 0.04 * np.eye(s_n), m_sc.T @ x_sub)
+        x_clean = np.maximum(x_clean, 0.0)
+
+        clean_slide = copy.copy(slide)
+        clean_slide.counts = x_clean
+        n0 = np.full(s_n, self.n_hat)
+        return self.solve_slide(clean_slide, n0, tau_w=0.15)
+
     def evaluate_ablation_suite(
         self, slide: SpatialSlide, seed: int = 42, include_oracle: bool = True
     ) -> dict[str, tuple[np.ndarray, np.ndarray]]:
@@ -196,6 +262,8 @@ class MorphoBayesianDeconvolver:
 
         m4_kwargs = dict(tau_w=self.tau, f_strata=st4, p_plip=plip4, adj=slide.adj_gated, graph_w=0.45)
         out = {
+            "Ext_NNLS": self.solve_nnls(slide),
+            "Ext_SpotClean_2Step": self.solve_spotclean_twostep(slide),
             "M0_Baseline": self.solve_slide(slide, n0, tau_w=0.15),
             "M1_Cellpose_Prior": self.solve_slide(slide, n1, tau_w=self.tau, f_strata=st1),
             "M2_PLIP_Prior": self.solve_slide(slide, n0, tau_w=0.25, f_strata=st2, p_plip=plip2),

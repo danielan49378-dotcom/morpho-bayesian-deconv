@@ -35,6 +35,8 @@ def _cmd_benchmark(args: argparse.Namespace) -> None:
         train_iters=args.train_iters,
         test_iters=args.test_iters,
         device=args.device,
+        workers=args.workers,
+        threads=args.threads,
     )
     cols = ["MAE_27", "JSD_27", "MAE_9", "MAE_Cells", "r_Cells", "MAE_Boundary", "MAE_Interior", "MAE_DAM", "r_PIG"]
     summary = res["metrics"].groupby("Model", sort=False)[cols].mean().reset_index()
@@ -144,6 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--train-iters", type=int, default=800)
     p_bench.add_argument("--test-iters", type=int, default=550)
     p_bench.add_argument("--threads", type=int, default=8)
+    p_bench.add_argument("--workers", type=int, default=1, help="Parallel worker processes across seeds.")
     p_bench.add_argument("--device", type=str, default="auto")
     p_bench.add_argument("--output-dir", type=str, default="./results_360")
     p_bench.set_defaults(func=_cmd_benchmark)

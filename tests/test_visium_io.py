@@ -108,7 +108,7 @@ def test_spaceranger_loader_and_deconvolution_roundtrip(tmp_path: Path):
     res = dec.infer(st, n_post=60)
 
     assert res["p_mean"].shape == (36, 5)
-    np.testing.assert_allclose(res["p_mean"].sum(axis=1), 1.0, atol=1e-9)
+    np.testing.assert_allclose(res["p_mean"].sum(axis=1), 1.0, atol=1e-5)
     assert np.all((res["p_lo"] >= 0.0) & (res["p_lo"] <= res["p_hi"]) & (res["p_hi"] <= 1.0))
 
 

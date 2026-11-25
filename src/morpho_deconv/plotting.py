@@ -14,7 +14,12 @@ from morpho_deconv.types import LEARNED_MODEL_NAMES, SpatialSlide
 
 
 def _short(name: str) -> str:
-    return name.replace("_", " ").replace("Learned ", "L-").replace("Morpho Bayesian", "Morpho-Bayes")
+    return (
+        name.replace("_", " ")
+        .replace("Learned ", "L-")
+        .replace("Morpho Bayesian", "Morpho-Bayes")
+        .replace("SpotClean 2Step", "SpotClean")
+    )
 
 
 def save_summary_figure(df: pd.DataFrame, out_png: Path) -> None:

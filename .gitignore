@@ -17,3 +17,8 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Downloaded public Visium raw/h5ad caches
+*.h5ad
+data/
+results_visium_demo/data/

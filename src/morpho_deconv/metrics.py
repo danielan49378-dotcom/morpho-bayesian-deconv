@@ -154,7 +154,7 @@ def learned_diagnostics(
     x_design = np.column_stack([np.ones_like(beta_hat), slide.n_tilde, sub.astype(float)])
     coef_hat = np.linalg.lstsq(x_design, beta_hat, rcond=None)[0]
     coef_true = np.linalg.lstsq(x_design, beta_true, rcond=None)[0]
-    rho = stats.spearmanr(beta_hat, beta_true)[0] if beta_hat.std() > 1e-9 else float("nan")
+    rho = stats.spearmanr(beta_hat, beta_true)[0] if beta_hat.std() > 1e-6 else float("nan")
     beta_row = {
         "Seed": seed,
         "Slide": slide.slide_id,

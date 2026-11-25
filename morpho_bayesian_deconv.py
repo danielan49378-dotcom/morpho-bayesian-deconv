@@ -90,11 +90,12 @@ def main() -> None:
     parser.add_argument("--train-iters", type=int, default=800)
     parser.add_argument("--test-iters", type=int, default=550)
     parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--device", type=str, default="auto")
     parser.add_argument("--output-dir", type=str, default="./results_morpho_bayesian")
     args = parser.parse_args()
 
-    if args.learned_modes:
+    if args.learned_modes and args.workers == 1:
         torch.set_num_threads(args.threads)
 
     t0 = time.time()
@@ -107,6 +108,8 @@ def main() -> None:
         train_iters=args.train_iters,
         test_iters=args.test_iters,
         device=args.device,
+        workers=args.workers,
+        threads=args.threads,
     )
     cols = ["MAE_27", "JSD_27", "MAE_9", "MAE_Cells", "r_Cells", "MAE_Boundary", "MAE_Interior", "MAE_DAM", "r_PIG"]
     summary = res["metrics"].groupby("Model", sort=False)[cols].mean().reset_index()

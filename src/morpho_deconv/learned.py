@@ -38,11 +38,11 @@ from morpho_deconv.graphs import estimate_spot_pitch
 
 
 BETA_MAX = 0.42
-SIGMA_Y_FLOOR = 0.35
+SIGMA_Y_FLOOR = 0.45
 SIGMA_Y_MAX = 0.85
 GENE_EFF_PRIOR_SD = 0.50
-SIGMA_N_FLOOR = 0.08
-SIGMA_N_MAX = 0.16
+SIGMA_N_FLOOR = 0.06
+SIGMA_N_MAX = 0.12
 SIGMA_CLR_FLOOR = 0.45
 SIGMA_GRAPH_FLOOR = 0.25
 SIGMA_GRAPH_MAX = 2.50
@@ -131,8 +131,8 @@ def _local_neighbor_features(slide, he_z: np.ndarray, n_med: float, pitch: float
     return np.column_stack([morph_disc, morph_max, strata_tv, dens_jump, he_jump, bleed_proxy])
 
 
-def build_slide_tensors(slide, init_w: np.ndarray, dtype=torch.float64) -> SlideTensors:
-    """Packages strictly observable slide data into PyTorch tensors."""
+def build_slide_tensors(slide, init_w: np.ndarray, dtype=torch.float32) -> SlideTensors:
+    """Packages strictly observable slide data into PyTorch tensors (sparse COO adj_gated)."""
     s_n, g_n = slide.counts.shape
     pitch = estimate_spot_pitch(slide.coords)
     kernel_radius = 2.1 * pitch
@@ -186,9 +186,22 @@ def build_slide_tensors(slide, init_w: np.ndarray, dtype=torch.float64) -> Slide
     node_raw = np.hstack([nb_feats, n_rel, slide.strata, he_z, slide.plip_pca[:, :n_pca_node]])
     prior_raw = np.hstack([slide.plip_pca, pca_smooth, he_z, slide.strata, np.log(np.maximum(slide.n_tilde, 0.5))[:, None]])
 
-    # Exact diagonal of (I - A_gated)^T (I - A_gated) for analytical Laplace Hessian
-    lap = np.eye(s_n, dtype=np.float64) - slide.adj_gated
-    gmrf_diag = np.sum(lap * lap, axis=0)
+    # Sparse COO representation of adj_gated for O(E) memory & fast SpMM on large Visium arrays
+    ag_rows, ag_cols = np.nonzero(slide.adj_gated > 1e-12)
+    ag_vals = slide.adj_gated[ag_rows, ag_cols]
+    ag_indices = torch.as_tensor(np.vstack([ag_rows, ag_cols]), dtype=torch.long)
+    adj_gated_sp = torch.sparse_coo_tensor(
+        ag_indices,
+        torch.as_tensor(ag_vals, dtype=dtype),
+        size=(s_n, s_n),
+        dtype=dtype,
+        check_invariants=False,
+    ).coalesce()
+
+    # Exact diagonal of (I - A_gated)^T (I - A_gated) in O(E)
+    diag_ag = np.diag(slide.adj_gated)
+    off_sq = np.bincount(ag_cols, weights=ag_vals * ag_vals, minlength=s_n) - diag_ag * diag_ag
+    gmrf_diag = (1.0 - diag_ag) ** 2 + np.maximum(off_sq, 0.0)
 
     lib = slide.counts.sum(axis=1)
     mean_prof = slide.counts.mean(axis=0)
@@ -209,7 +222,7 @@ def build_slide_tensors(slide, init_w: np.ndarray, dtype=torch.float64) -> Slide
         all_src=torch.as_tensor(all_src, dtype=torch.long),
         all_dst=torch.as_tensor(all_dst, dtype=torch.long),
         all_dist=t(all_dist),
-        adj_gated=t(slide.adj_gated),
+        adj_gated=adj_gated_sp,
         gmrf_diag=t(gmrf_diag),
         adj_bleed_sum=slide.adj_bleed.sum(axis=1),
         node_raw=node_raw,
@@ -239,12 +252,12 @@ def segment_softmax(logits: torch.Tensor, seg: torch.Tensor, n_seg: int) -> torc
     """Group-wise softmax of `logits` within segments `seg` (0 .. n_seg-1)."""
     if logits.numel() == 0:
         return logits
-    seg_max = torch.full((n_seg,), -1e30, dtype=logits.dtype, device=logits.device).scatter_reduce(
+    seg_max = torch.full((n_seg,), -1e9, dtype=logits.dtype, device=logits.device).scatter_reduce(
         0, seg, logits, reduce="amax", include_self=True
     )
-    ex = torch.exp(logits - seg_max[seg])
+    ex = torch.exp((logits - seg_max[seg]).clamp(-40.0, 0.0))
     denom = torch.zeros(n_seg, dtype=logits.dtype, device=logits.device).index_add(0, seg, ex)
-    return ex / denom[seg].clamp_min(1e-30)
+    return ex / denom[seg].clamp_min(1e-12)
 
 
 def nb_log_prob(x: torch.Tensor, mu: torch.Tensor, alpha: torch.Tensor) -> torch.Tensor:
@@ -266,7 +279,7 @@ class LearnedBleedModel(nn.Module):
         d_node: int,
         d_prior: int,
         mode: str = "learned",
-        dtype=torch.float64,
+        dtype=torch.float32,
         **flags,
     ):
         super().__init__()
@@ -413,7 +426,7 @@ class LearnedBleedModel(nn.Module):
                 kq = kappa * q
                 ll = ll + (torch.lgamma(kappa) - torch.lgamma(kq).sum(1) + ((kq - 1.0) * log_f).sum(1)).sum()
             if self.flags["graph_smooth"]:
-                diff_clr = clr - (st.adj_gated @ clr)
+                diff_clr = clr - torch.sparse.mm(st.adj_gated, clr)
                 if training:
                     diff_clr = diff_clr.detach()
                 ll = ll + torch.distributions.Normal(0.0, sd_graph[None, :]).log_prob(diff_clr).sum()
@@ -537,13 +550,17 @@ class LearnedBleedModel(nn.Module):
             h_st = (kappa ** 2) * (jq_diag - trig_k * (jq_sum[:, :, None] * jq_sum[:, None, :]))
             h_prior[:, :c_n, :c_n] += h_st
 
-        eye_j = torch.eye(c_n + 1, dtype=dtype, device=device)
-        bread = 0.5 * ((h_nb + h_prior) + (h_nb + h_prior).transpose(1, 2)) + 1e-3 * eye_j[None, :, :]
-        meat = 0.5 * ((j_nb + h_prior) + (j_nb + h_prior).transpose(1, 2)) + 1e-3 * eye_j[None, :, :]
+        # Mixed-precision stability: perform (C+1) x (C+1) sandwich inversion in float64
+        eye_j = torch.eye(c_n + 1, dtype=torch.float64, device=device)
+        bread = (h_nb + h_prior).to(torch.float64)
+        meat = (j_nb + h_prior).to(torch.float64)
+        bread = 0.5 * (bread + bread.transpose(1, 2)) + 1e-3 * eye_j[None, :, :]
+        meat = 0.5 * (meat + meat.transpose(1, 2)) + 1e-3 * eye_j[None, :, :]
         bread_inv = torch.linalg.inv(bread)
         cov_full = torch.matmul(torch.matmul(bread_inv, meat), bread_inv)
         cov = cov_full[:, :c_n, :c_n]
-        return 0.5 * (cov + cov.transpose(1, 2))
+        cov = 0.5 * (cov + cov.transpose(1, 2))
+        return cov.to(dtype)
 
 
 # ----------------------------------------------------------------------------------------
@@ -610,7 +627,14 @@ class LearnedDeconvolver:
 
         e_dim = train[0].tt_feat.shape[1]
         self.model = LearnedBleedModel(
-            self.ref, self.smask, e_dim, node_all.shape[1], prior_all.shape[1], mode="none", **self.flags
+            self.ref,
+            self.smask,
+            e_dim,
+            node_all.shape[1],
+            prior_all.shape[1],
+            mode="none",
+            dtype=train[0].counts_t.dtype,
+            **self.flags,
         ).to(self.device)
         locals_ = [_init_local(st) for st in train]
         local_params = [p for loc in locals_ for p in loc.values()]
@@ -694,8 +718,8 @@ class LearnedDeconvolver:
                 w_post = torch.exp(loc["m"].clamp(-8.0, 6.0))
                 p_post = w_post / w_post.sum(dim=1, keepdim=True)
                 p_prior = torch.softmax(self.model.prior_mlp(st.prior_feat), dim=1)
-                a2 = st.adj_gated @ st.adj_gated
-                p_concord = a2 @ (0.65 * p_post + 0.35 * p_prior)
+                p_mix = 0.65 * p_post + 0.35 * p_prior
+                p_concord = torch.sparse.mm(st.adj_gated, torch.sparse.mm(st.adj_gated, p_mix))
                 p_concord = p_concord / p_concord.sum(dim=1, keepdim=True)
                 t_concord = torch.exp(st.log_n)[:, None]
                 w_somas.append((p_concord * t_concord).detach())
@@ -763,13 +787,40 @@ class LearnedDeconvolver:
                 mu = y[:, None] * (w_cap @ ref_eff + torch.exp(lbg)[None, :])
                 nll = -nb_log_prob(st.counts_all, mu.clamp_min(1e-8), alpha[None, :]).sum()
                 beta_s = self.model.spot_beta(st)
+                raw_z = self.model.beta_mlp(st.node_feat).squeeze(-1)
                 quiet = torch.as_tensor(st.adj_bleed_sum < 0.05, dtype=beta_s.dtype, device=beta_s.device)
                 reg_b = 0.15 * st.counts_t.shape[1] * (quiet * (beta_s - 0.5 * b0).clamp_min(0.0) ** 2).sum()
-                loss = loss + (nll + reg_b) / norm
+                # Gentle pre-activation L2 penalty keeps beta_mlp inside the smooth linear region
+                # of tanh without suppressing plaque or boundary contrast.
+                reg_pre = 0.008 * st.counts_t.shape[1] * (raw_z ** 2).sum()
+                loss = loss + (nll + reg_b + reg_pre) / norm
             loss = loss + 0.02 * ((self.model.log_lambda - math.log(70.0)) ** 2)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net_params, 5.0)
             opt_l.step()
+
+        # Step 2c: Post-unmixing Empirical Bayes refinement of (log_sigma_n, log_sigma_y)
+        # With the learned diffusion operator M(beta, K) active, re-calibrate cytometry and
+        # capture-efficiency dispersions so cross-boundary bleed no longer inflates sigma_n.
+        norm_t = sum(st.n_tissue * st.counts_t.shape[1] for st in train)
+        ref_locals = [
+            {k: v.detach().clone().requires_grad_(True) for k, v in loc.items()}
+            for loc in self._stage1_locals
+        ]
+        var_params = [self.model.log_sigma_n, self.model.log_sigma_y]
+        loc_params = [loc["m"] for loc in ref_locals] + [loc["v"] for loc in ref_locals]
+        opt_c = torch.optim.Adam([
+            {"params": var_params, "lr": 1.5e-2},
+            {"params": loc_params, "lr": 2.5e-2},
+        ])
+        for it in range(60):
+            sc = _cosine(it, 60)
+            opt_c.param_groups[0]["lr"] = 1.5e-2 * sc
+            opt_c.param_groups[1]["lr"] = 2.5e-2 * sc
+            opt_c.zero_grad()
+            loss_c = sum(self.model.neg_elbo(st, loc, training=True) for st, loc in zip(train, ref_locals)) / norm_t
+            loss_c.backward()
+            opt_c.step()
 
         self.history.append(float(loss.detach().cpu()))
         return self
