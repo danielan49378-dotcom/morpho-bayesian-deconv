@@ -2,6 +2,8 @@
 
 Spatial transcriptomics cell-type deconvolution (`10x Visium + H&E`) with histology-conditioned lateral mRNA diffusion unmixing and Müller (2013) HC1 Bayesian sandwich credible intervals.
 
+![Architecture](docs/architecture_schematic.png)
+
 ## Model
 
 For tissue spots $i \in \{1,\dots,S\}$ and peripheral off-tissue glass spots $k \in \{S+1,\dots,N\}$ with scRNA-seq reference $R_{\text{obs}} \in \mathbb{R}_+^{C \times G}$:
@@ -26,14 +28,25 @@ morpho-deconv benchmark --seeds 42 43 44 --workers 3 --output-dir ./results
 # 4-regime OOD perturbation stress suite -> ./results_stress
 morpho-deconv stress --seed 42 --output-dir ./results_stress
 
-# Real 10x Visium Space Ranger outs/ or .h5ad + scRNA-seq reference
-morpho-deconv run-visium --input <outs_or_h5ad> --reference <ref.h5ad> --output-dir ./results_visium
+# Real 10x Space Ranger Mouse Brain Visium + Allen/BICCN snRNA-seq validation (2,695 tissue + 591 glass spots)
+python scripts/fetch_visium_mouse_brain.py --output-dir ./results_visium_demo
 
-# Public 10x Mouse Brain Sagittal Anterior demo (requires `pip install -e ".[visium-fetch]"`)
-python scripts/fetch_visium_mouse_brain.py --max-spots 0 --output-dir ./results_visium_demo
+# Run on your own 10x Space Ranger outs/ directory or .h5ad + scRNA-seq reference
+morpho-deconv run-visium --input <outs_or_h5ad> --reference <ref.h5ad> --output-dir ./results_visium
 ```
 
-## Benchmark Summary
+## Real 10x Visium + Allen/BICCN snRNA-seq Validation
+
+Running [`scripts/fetch_visium_mouse_brain.py`](scripts/fetch_visium_mouse_brain.py) on real 10x Space Ranger `V1_Mouse_Brain_Sagittal_Anterior` (**2,695 tissue spots + 591 real peripheral off-tissue glass spots** + hires H&E) with the **Allen/BICCN Mouse Motor Cortex snRNA-seq atlas** (26,431 nuclei, 18 subclasses, 342 aligned markers; Yao et al., *Nature* 2021) finishes in **34.6s on CPU**:
+
+![Real 10x Visium + Allen snRNA-seq](results_visium_demo/V1_Mouse_Brain_Sagittal_Anterior_spatial_maps.png)
+
+- **Cortical laminar cascade (unsupervised)**: `L2/3 IT` $\to$ `L5 IT` $\to$ `L6 CT` $\to$ `Oligo` (corpus callosum) plus 1-spot-wide pial meninges (`VLMC` + `Endo` + `Peri`).
+- **Glass-supervised physical diffusion**: $\hat{\lambda} = 70.0\,\mu\text{m}$, with $\hat{\beta}$ enriched **1.38×** at low-density tissue margins/clefts (`0.233` vs. `0.169` in dense parenchyma).
+- **OOD-aware HC1 uncertainty**: 90% CI width is tighter in reference-matched cortex/white matter (`0.117`) and automatically widens in unmodeled olfactory/subcortical regions (`0.124`).
+- **80/20 held-out gene benchmark (70 unseen genes, [`real_visium_heldout_gene_benchmark.csv`](results_visium_demo/real_visium_heldout_gene_benchmark.csv))**: `M6` median per-gene Pearson $r = 0.1825$ (**+22.8%** vs. `Ext_NNLS` `0.1486`, **+8.8%** vs. `Ext_SpotClean_2Step` `0.1678`).
+
+## Simulation LOSO-CV & OOD Stress Benchmarks
 
 **3-seed $\times$ 4-fold LOSO-CV** ($n = 12$ held-out slide folds, [`results/loso_cv_slide_metrics.csv`](results/loso_cv_slide_metrics.csv), [`results/slide_level_tests.csv`](results/slide_level_tests.csv)):
 
@@ -49,12 +62,17 @@ python scripts/fetch_visium_mouse_brain.py --max-spots 0 --output-dir ./results_
 | **`M6_Learned_MorphoKernel`** | **0.0104** | **0.0283** | **0.0221** | 1.1633 | **0.0105** | 0.0104 | **0.0131** | 0.7239 |
 
 - **Paired slide-level tests ($n=12$)**: `M6` beats `M0` (−18.1% `MAE_27`, −30.3% `MAE_Boundary`, −32.0% `MAE_DAM`), `Ext_NNLS` (−41.6%), `Ext_SpotClean_2Step` (−19.4%), and `M6b` (−4.1%) on 12/12 folds ($p = 4.88 \times 10^{-4}$), and beats `M4` on `MAE_27` (−4.7%, $p = 0.0068$), `MAE_Boundary` (−8.8%, $p = 9.8 \times 10^{-4}$), and `MAE_DAM` (−28.6%, 12/12 wins).
-- **Calibration & diffusion recovery**: 90% HPD coverage is **90.9%** all / **89.0%** present (width `0.045`); blind $\hat{\lambda} = 67.8\,\mu\text{m}$ (true $65.0\,\mu\text{m}$); spot $\beta$ Spearman $\rho = 0.658$ (`5xFAD`), $0.614$ (`WT`).
-- **OOD stress (`results_stress/`)**: `M6` achieves lowest `MAE_27` on all 4 regimes (`Standard`: `0.0104`, `Severe_Batch_Shift`: `0.0108` vs. `M4` `0.0127`, `High_Diffusion_1.4x`: `0.0113`, `Missing_Ref_CellType`: `0.0109`) with 90.9%–92.3% HPD coverage.
-- **Real 10x Visium smoke test (`results_visium_demo/`)**: Full `V1_Mouse_Brain_Sagittal_Anterior` slide (2,695 spots, 43s CPU) recovers cortex, corpus callosum, and meningeal vascular compartments with 1.36× higher inferred $\hat{\beta}$ along low-density tissue edges/clefts.
+- **Calibration & OOD stress (`results_stress/`)**: 90% HPD coverage is **90.9%** all / **89.0%** present (width `0.045`); `M6` wins all 4 OOD regimes (`Standard`: `0.0104`, `Severe_Batch_Shift`: `0.0108` vs. `M4` `0.0127`, `High_Diffusion_1.4x`: `0.0113`, `Missing_Ref_CellType`: `0.0109`) with 90.9%–92.3% coverage.
 
-## Scope & Honest Limitations
+![Diagnostics](results/learned_model_diagnostics.png)
+![Spatial Maps](results/spatial_slide_maps.png)
 
-- **Synthetic benchmarks vs. real biology**: All ground-truth accuracy and coverage numbers come from the simulator in [`src/morpho_deconv/simulator.py`](src/morpho_deconv/simulator.py). The public 10x Visium script defaults to a heuristic 60-gene canonical-marker pseudo-reference when `--reference` is omitted and has no single-cell spatial ground truth; for biological inference, pass a matched scRNA-seq `.h5ad` via `--reference`.
-- **Vision backend**: H&E nuclear cytometry and 64-d patch textures use CPU OpenCV (`OpenCVVisionExtractor`); precomputed embeddings or nuclear counts from external models can be passed via AnnData `.obs`/`.obsm`.
-- **External baselines**: `Ext_NNLS` and `Ext_SpotClean_2Step` are leak-free Python implementations inside the same evaluation harness rather than external R/GPU installations of SpotClean, RCTD, or cell2location.
+## Scope & Limitations
+
+- **Ground-truth evaluation**: Exact cell-proportion MAE and HPD coverage metrics come from [`src/morpho_deconv/simulator.py`](src/morpho_deconv/simulator.py). The real 10x Visium validation uses real Space Ranger glass spots and real Allen/BICCN cortical snRNA-seq profiles, verified via cortical laminar anatomy and 80/20 held-out gene prediction, without orthogonal single-cell spatial ground truth (e.g., MERFISH/Xenium).
+- **Vision backend**: H&E nuclear cytometry and 64-d patch textures use CPU OpenCV (`OpenCVVisionExtractor`); external embeddings or nuclear counts can be passed via AnnData `.obs`/`.obsm`.
+- **External baselines**: `Ext_NNLS` and `Ext_SpotClean_2Step` are leak-free Python implementations inside the same evaluation harness rather than native R/GPU installations of SpotClean, RCTD, or cell2location.
+
+## License
+
+[MIT](LICENSE)

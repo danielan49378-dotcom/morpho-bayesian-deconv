@@ -22,7 +22,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-visium-fetch = ["scanpy>=1.10"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
