@@ -14,7 +14,7 @@ from morpho_deconv.types import STRATUM_MASK
 
 
 def _prepare_tiny_fold(seed: int = 123):
-    ref_obs, cohort = simulate_cohort(n_spots=64, n_genes=60, seed=seed, realism="realistic")
+    ref_obs, cohort = simulate_cohort(n_spots=64, n_genes=60, seed=seed)
     train_slides = cohort[:3]
     test_slide = cohort[3]
     fit_project_pca(train_slides, test_slide, k=8)

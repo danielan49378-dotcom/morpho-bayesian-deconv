@@ -1,4 +1,4 @@
-"""LOSO-CV benchmark driver orchestrating classical, external, and learned models + spatial diagnostics."""
+"""LOSO-CV benchmark orchestrator for classical, external, and learned models."""
 
 from __future__ import annotations
 
@@ -21,57 +21,29 @@ from morpho_deconv.types import LEARNED_MODEL_NAMES, STRATUM_MASK, SpatialSlide
 
 
 def run_learned_models(
-    classical: MorphoBayesianDeconvolver,
-    train_slides: list[SpatialSlide],
-    test_slide: SpatialSlide,
-    test_init_w: np.ndarray,
-    modes: list[str],
-    seed: int,
-    train_iters: int,
-    test_iters: int,
-    device: str = "auto",
+    classical: MorphoBayesianDeconvolver, train_slides: list[SpatialSlide], test_slide: SpatialSlide,
+    test_init_w: np.ndarray, modes: list[str], seed: int, train_iters: int, test_iters: int, device: str = "auto",
 ) -> dict[str, dict]:
     ref_scaled = classical.ref_g * classical.umi_scale
     train_t = [build_slide_tensors(s, w0) for s, w0 in zip(train_slides, classical.train_anchor_w)]
     test_t = build_slide_tensors(test_slide, test_init_w)
-    base_dec = LearnedDeconvolver(
-        ref_scaled,
-        classical.stratum_mask,
-        mode="none",
-        train_iters=train_iters,
-        test_iters=test_iters,
-        seed=seed,
-        device=device,
-    ).fit_stage1(train_t)
-
-    results = {}
-    for mode in modes:
-        dec = base_dec.clone_for_mode(mode).fit_stage2_kernel(train_t)
-        results[LEARNED_MODEL_NAMES[mode]] = dec.infer(test_t)
-    return results
+    base = LearnedDeconvolver(ref_scaled, classical.stratum_mask, "none", train_iters, test_iters, seed, device).fit_stage1(train_t)
+    return {LEARNED_MODEL_NAMES[m]: base.clone_for_mode(m).fit_stage2_kernel(train_t).infer(test_t) for m in modes}
 
 
 def _run_single_seed(
-    seed: int,
-    capture_map: bool,
-    n_spots: int,
-    realism: str,
-    learned_modes: list[str],
-    train_iters: int,
-    test_iters: int,
-    device: str,
-    threads_per_worker: int,
-    verbose: bool,
-) -> tuple[list[pd.DataFrame], list[dict], list[dict], list[dict], list[pd.DataFrame], tuple | None]:
+    seed: int, capture_map: bool, n_spots: int, learned_modes: list[str],
+    train_iters: int, test_iters: int, device: str, threads_per_worker: int, verbose: bool,
+):
     if learned_modes and threads_per_worker > 0:
         torch.set_num_threads(threads_per_worker)
 
     metric_dfs, stat_rows, calib_rows, beta_rows, spot_dfs = [], [], [], [], []
     map_payload = None
+    ref_obs, cohort = simulate_cohort(n_spots=n_spots, seed=seed)
 
-    ref_obs, cohort = simulate_cohort(n_spots=n_spots, seed=seed, realism=realism)
     for i, test_slide in enumerate(cohort):
-        t_fold = time.time()
+        t0 = time.time()
         train_slides = [s for j, s in enumerate(cohort) if j != i]
         fit_project_pca(train_slides, test_slide, k=16)
         for s in cohort:
@@ -84,15 +56,8 @@ def _run_single_seed(
         learned = {}
         if learned_modes:
             learned = run_learned_models(
-                model,
-                train_slides,
-                test_slide,
-                outputs["M1_Cellpose_Prior"][0],
-                learned_modes,
-                seed=seed * 100 + i,
-                train_iters=train_iters,
-                test_iters=test_iters,
-                device=device,
+                model, train_slides, test_slide, outputs["M1_Cellpose_Prior"][0],
+                learned_modes, seed * 100 + i, train_iters, test_iters, device,
             )
             for name, res in learned.items():
                 outputs[name] = (res["w_mean"], res["p_mean"])
@@ -102,11 +67,7 @@ def _run_single_seed(
                 spot_dfs.append(s_df)
 
         if capture_map and map_payload is None and test_slide.slide_id == "Slide_2_5xFAD_Coronal":
-            map_payload = (
-                test_slide,
-                {k: (v[0].copy(), v[1].copy()) for k, v in outputs.items()},
-                learned.get(LEARNED_MODEL_NAMES["learned"]),
-            )
+            map_payload = (test_slide, {k: (v[0].copy(), v[1].copy()) for k, v in outputs.items()}, learned.get(LEARNED_MODEL_NAMES["learned"]))
 
         df_fold, spot_mae = evaluate_slide(test_slide, outputs)
         df_fold.insert(0, "Seed", seed)
@@ -117,68 +78,38 @@ def _run_single_seed(
             if name == "M0_Baseline":
                 continue
             diff = mae_vec - m0
-            _, p_wilc = stats.wilcoxon(diff)
-            mean_d, ci_l, ci_h, p_boot = block_bootstrap(test_slide.coords, diff, seed=seed + i)
-            _, p_perm = stats.wilcoxon(mae_vec - m5) if not np.allclose(mae_vec, m5) else (0.0, 1.0)
+            _, p_w = stats.wilcoxon(diff)
+            mean_d, ci_l, ci_h, p_b = block_bootstrap(test_slide.coords, diff, seed=seed + i)
+            _, p_p = stats.wilcoxon(mae_vec - m5) if not np.allclose(mae_vec, m5) else (0.0, 1.0)
             stat_rows.append({
-                "Seed": seed,
-                "Slide": test_slide.slide_id,
-                "Model": name,
-                "Delta_MAE": mean_d,
-                "Pct_Change": 100.0 * mean_d / float(m0.mean()),
-                "CI_95_Low": ci_l,
-                "CI_95_High": ci_h,
-                "Wilcoxon_p": float(p_wilc),
-                "Boot_p": float(p_boot),
-                "vs_Permuted_p": float(p_perm),
+                "Seed": seed, "Slide": test_slide.slide_id, "Model": name, "Delta_MAE": mean_d,
+                "Pct_Change": 100.0 * mean_d / float(m0.mean()), "CI_95_Low": ci_l, "CI_95_High": ci_h,
+                "Wilcoxon_p": float(p_w), "Boot_p": float(p_b), "vs_Permuted_p": float(p_p),
             })
         if verbose:
-            print(f"  seed {seed} | test {test_slide.slide_id:<24s} | {time.time() - t_fold:6.1f}s", flush=True)
+            print(f"  seed {seed} | test {test_slide.slide_id:<24s} | {time.time() - t0:6.1f}s", flush=True)
 
     return metric_dfs, stat_rows, calib_rows, beta_rows, spot_dfs, map_payload
 
 
 def run_loso_benchmark(
-    n_spots: int = 360,
-    seeds: list[int] | None = None,
-    out_dir: Path | None = None,
-    realism: str = "realistic",
-    learned_modes: list[str] | None = None,
-    train_iters: int = 800,
-    test_iters: int = 550,
-    device: str = "auto",
-    workers: int = 1,
-    threads: int = 8,
-    verbose: bool = True,
+    n_spots: int = 360, seeds: list[int] | None = None, out_dir: Path | None = None,
+    learned_modes: list[str] | None = None, train_iters: int = 800, test_iters: int = 550,
+    device: str = "auto", workers: int = 1, threads: int = 8, verbose: bool = True,
 ) -> dict[str, pd.DataFrame]:
     seeds = seeds or [42]
     learned_modes = learned_modes if learned_modes is not None else ["none", "global", "learned"]
-    metric_dfs, stat_rows, calib_rows, beta_rows, spot_dfs = [], [], [], [], []
-    map_payload = None
-
     n_workers = max(1, min(int(workers), len(seeds)))
-    threads_per_worker = max(1, threads // n_workers)
+    tpw = max(1, threads // n_workers)
 
+    args_list = [(s, s == seeds[0], n_spots, learned_modes, train_iters, test_iters, device, tpw, verbose) for s in seeds]
     if n_workers == 1:
-        seed_outputs = [
-            _run_single_seed(
-                seed, seed == seeds[0], n_spots, realism, learned_modes,
-                train_iters, test_iters, device, threads_per_worker, verbose,
-            )
-            for seed in seeds
-        ]
+        seed_outputs = [_run_single_seed(*a) for a in args_list]
     else:
         with ProcessPoolExecutor(max_workers=n_workers) as pool:
-            futs = [
-                pool.submit(
-                    _run_single_seed,
-                    seed, seed == seeds[0], n_spots, realism, learned_modes,
-                    train_iters, test_iters, device, threads_per_worker, verbose,
-                )
-                for seed in seeds
-            ]
-            seed_outputs = [f.result() for f in futs]
+            seed_outputs = [f.result() for f in [pool.submit(_run_single_seed, *a) for a in args_list]]
 
+    metric_dfs, stat_rows, calib_rows, beta_rows, spot_dfs, map_payload = [], [], [], [], [], None
     for m_dfs, s_rows, c_rows, b_rows, sp_dfs, m_pay in seed_outputs:
         metric_dfs.extend(m_dfs)
         stat_rows.extend(s_rows)
@@ -193,21 +124,13 @@ def run_loso_benchmark(
     df_stats["Boot_q_FDR"] = fdr_bh(df_stats["Boot_p"].values)
 
     models = list(dict.fromkeys(df_metrics["Model"]))
-    contrasts = [(m, "M0_Baseline") for m in models if m != "M0_Baseline"]
     l_full, l_glob, l_none = (LEARNED_MODEL_NAMES[k] for k in ("learned", "global", "none"))
-    contrasts += [
-        (l_full, "Ext_NNLS"),
-        (l_full, "Ext_SpotClean_2Step"),
-        (l_full, "M4_Morpho_Bayesian"),
-        (l_full, l_glob),
-        (l_full, l_none),
-        (l_glob, l_none),
-        ("M4_Morpho_Bayesian", "M1_Cellpose_Prior"),
+    contrasts = [(m, "M0_Baseline") for m in models if m != "M0_Baseline"] + [
+        (l_full, "Ext_NNLS"), (l_full, "Ext_SpotClean_2Step"), (l_full, "M4_Morpho_Bayesian"),
+        (l_full, l_glob), (l_full, l_none), (l_glob, l_none), ("M4_Morpho_Bayesian", "M1_Cellpose_Prior"),
     ]
     df_slide = slide_level_tests(df_metrics, contrasts)
-
-    df_calib = pd.DataFrame(calib_rows)
-    df_beta = pd.DataFrame(beta_rows)
+    df_calib, df_beta = pd.DataFrame(calib_rows), pd.DataFrame(beta_rows)
     df_spots = pd.concat(spot_dfs, ignore_index=True) if spot_dfs else pd.DataFrame()
 
     if out_dir is not None:
@@ -224,10 +147,4 @@ def run_loso_benchmark(
         if map_payload is not None:
             save_spatial_slide_maps(*map_payload, out_dir / "spatial_slide_maps.png")
 
-    return {
-        "metrics": df_metrics,
-        "spot_stats": df_stats,
-        "slide_stats": df_slide,
-        "calibration": df_calib,
-        "beta": df_beta,
-    }
+    return {"metrics": df_metrics, "spot_stats": df_stats, "slide_stats": df_slide, "calibration": df_calib, "beta": df_beta}
