@@ -63,24 +63,29 @@ def _anisotropic_diffusion(
     beta = np.clip(beta + rng.normal(0.0, 0.012, n_t), 0.02, 0.40)
 
     t_pairs = spatial.cKDTree(coords).query_pairs(r=radius_um, output_type="ndarray")
-    r_idx, c_idx = np.concatenate([t_pairs[:, 0], t_pairs[:, 1]]), np.concatenate([t_pairs[:, 1], t_pairs[:, 0]])
-    d_tt = np.linalg.norm(coords[r_idx] - coords[c_idx], axis=1)
-    k_tt = np.exp(-d_tt / lam_um) * (1.0 + 0.45 * (regions[r_idx] != regions[c_idx]))
-    k_tt /= np.maximum(np.bincount(r_idx, weights=k_tt, minlength=n_t), 1e-12)[r_idx]
-
     mix_all = np.zeros((all_c.shape[0], n_t), dtype=np.float64)
-    mix_all[np.arange(n_t), np.arange(n_t)] = 1.0 - beta
-    np.add.at(mix_all, (r_idx, c_idx), beta[r_idx] * k_tt)
+    if t_pairs.size:
+        r_idx, c_idx = np.concatenate([t_pairs[:, 0], t_pairs[:, 1]]), np.concatenate([t_pairs[:, 1], t_pairs[:, 0]])
+        d_tt = np.linalg.norm(coords[r_idx] - coords[c_idx], axis=1)
+        k_tt = np.exp(-d_tt / lam_um) * (1.0 + 0.45 * (regions[r_idx] != regions[c_idx]))
+        k_tt /= np.maximum(np.bincount(r_idx, weights=k_tt, minlength=n_t), 1e-12)[r_idx]
+        beta_tt = np.where(np.bincount(r_idx, minlength=n_t) > 0, beta, 0.0)
+        mix_all[np.arange(n_t), np.arange(n_t)] = 1.0 - beta_tt
+        np.add.at(mix_all, (r_idx, c_idx), beta_tt[r_idx] * k_tt)
+    else:
+        mix_all[np.arange(n_t), np.arange(n_t)] = 1.0
 
     if off_coords.shape[0] > 0:
         pairs = spatial.cKDTree(all_c).query_pairs(r=radius_um, output_type="ndarray")
-        src, dst = np.concatenate([pairs[:, 0], pairs[:, 1]]), np.concatenate([pairs[:, 1], pairs[:, 0]])
-        keep = src < n_t
-        src, dst = src[keep], dst[keep]
-        k_all = np.exp(-np.linalg.norm(all_c[src] - all_c[dst], axis=1) / lam_um)
-        k_all /= np.maximum(np.bincount(src, weights=k_all, minlength=n_t), 1e-12)[src]
-        off_m = dst >= n_t
-        np.add.at(mix_all, (dst[off_m], src[off_m]), k_all[off_m] * beta[src[off_m]])
+        if pairs.size:
+            src, dst = np.concatenate([pairs[:, 0], pairs[:, 1]]), np.concatenate([pairs[:, 1], pairs[:, 0]])
+            keep = src < n_t
+            src, dst = src[keep], dst[keep]
+            if src.size:
+                k_all = np.exp(-np.linalg.norm(all_c[src] - all_c[dst], axis=1) / lam_um)
+                k_all /= np.maximum(np.bincount(src, weights=k_all, minlength=n_t), 1e-12)[src]
+                off_m = dst >= n_t
+                np.add.at(mix_all, (dst[off_m], src[off_m]), k_all[off_m] * beta[src[off_m]])
     return beta, mix_all
 
 
@@ -160,7 +165,8 @@ def simulate_cohort(
                 n_c += sr.uniform(2.0, 4.5)
             alpha_prior[s], n_cell_base[s] = a, n_c
 
-        _, nn = spatial.cKDTree(coords).query(coords, k=7, distance_upper_bound=150.0)
+        _, nn = spatial.cKDTree(coords).query(coords, k=min(7, max(n_s, 1)), distance_upper_bound=150.0)
+        nn = np.reshape(nn, (n_s, -1))
         is_bound = np.array([len(set(regions[[j for j in nn[s] if j < n_s]])) >= 2 for s in range(n_s)])
 
         w_raw = np.array([n_cell_base[s] * sr.dirichlet(alpha_prior[s] * (0.65 if is_bound[s] else 1.35)) for s in range(n_s)])

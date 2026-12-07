@@ -9,6 +9,12 @@ from scipy import stats
 from morpho_deconv.types import CELL_TYPES, LINEAGE_MAP, SpatialSlide
 
 
+def _safe_pearsonr(a: np.ndarray, b: np.ndarray) -> float:
+    if a.size < 2 or b.size < 2 or float(np.std(a)) <= 1e-8 or float(np.std(b)) <= 1e-8:
+        return 0.0
+    return float(stats.pearsonr(a, b)[0])
+
+
 def js_divergence(p: np.ndarray, q: np.ndarray, eps: float = 1e-12) -> np.ndarray:
     p = np.clip(p, eps, 1.0)
     q = np.clip(q, eps, 1.0)
@@ -101,13 +107,13 @@ def evaluate_slide(
         p9_pred = collapse_lineages(p_pred, eval_cts)
         r_val, rho_val = column_correlations(p_pred, p_true_eval)
         w_tot_pred = w_pred.sum(axis=1)
-        r_tot, _ = stats.pearsonr(w_tot_pred, w_tot_true)
+        r_tot = _safe_pearsonr(w_tot_pred, w_tot_true)
 
         if len(react_idx) == 3 and kept_indices is None:
             glia_pred = w_pred[:, 18] + w_pred[:, 20] + 1.8 * w_pred[:, 21]
         else:
             glia_pred = w_pred[:, react_idx].sum(axis=1) if react_idx else w_tot_pred
-        r_pig, _ = stats.pearsonr(glia_pred, slide.pig_score) if slide.pig_score is not None else (float("nan"), 1.0)
+        r_pig = _safe_pearsonr(glia_pred, slide.pig_score) if slide.pig_score is not None else float("nan")
 
         b_mask = slide.is_boundary
         rows.append({
@@ -121,8 +127,8 @@ def evaluate_slide(
             "Spearman_rho": rho_val,
             "MAE_Cells": float(np.mean(np.abs(w_tot_pred - w_tot_true))),
             "r_Cells": float(r_tot),
-            "MAE_Boundary": float(mae_s[b_mask].mean()) if b_mask is not None else float("nan"),
-            "MAE_Interior": float(mae_s[~b_mask].mean()) if b_mask is not None else float("nan"),
+            "MAE_Boundary": float(mae_s[b_mask].mean()) if (b_mask is not None and np.any(b_mask)) else float("nan"),
+            "MAE_Interior": float(mae_s[~b_mask].mean()) if (b_mask is not None and np.any(~b_mask)) else float("nan"),
             "MAE_DAM": float(err[:, dam_idx].mean()) if dam_idx else float("nan"),
             "r_PIG": float(r_pig),
         })
@@ -144,7 +150,7 @@ def learned_diagnostics(
         "Slide": slide.slide_id,
         "Model": name,
         "Coverage_90_All": float(inside.mean()),
-        "Coverage_90_Present": float(inside[present].mean()),
+        "Coverage_90_Present": float(inside[present].mean()) if np.any(present) else float("nan"),
         "Mean_CI_Width": float((res["p_hi"] - res["p_lo"]).mean()),
         **{f"hyper_{k}": v for k, v in res["hyper"].items()},
     }
@@ -163,10 +169,10 @@ def learned_diagnostics(
         "Spearman_beta": float(rho),
         "Beta_hat_mean": float(beta_hat.mean()),
         "Beta_true_mean": float(beta_true.mean()),
-        "Beta_hat_SUB": float(beta_hat[sub].mean()),
-        "Beta_true_SUB": float(beta_true[sub].mean()),
-        "Beta_hat_other": float(beta_hat[~sub].mean()),
-        "Beta_true_other": float(beta_true[~sub].mean()),
+        "Beta_hat_SUB": float(beta_hat[sub].mean()) if np.any(sub) else float("nan"),
+        "Beta_true_SUB": float(beta_true[sub].mean()) if np.any(sub) else float("nan"),
+        "Beta_hat_other": float(beta_hat[~sub].mean()) if np.any(~sub) else float("nan"),
+        "Beta_true_other": float(beta_true[~sub].mean()) if np.any(~sub) else float("nan"),
         "SUB_effect_hat_adj_density": float(coef_hat[2]),
         "SUB_effect_true_adj_density": float(coef_true[2]),
     }

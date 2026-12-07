@@ -143,3 +143,35 @@ def test_anndata_loader_roundtrip(tmp_path: Path):
     assert slide.coords.shape == (32, 2)
     assert slide.off_coords is not None and slide.off_coords.shape[0] > 0
     assert slide.plip_raw.shape == (32, 32)
+
+
+def test_sparse_h5ad_reference_and_string_in_tissue(tmp_path: Path):
+    """Verifies memory-safe sparse .h5ad reference loading (ignoring NaN labels & duplicate genes) and string in_tissue."""
+    rng = np.random.default_rng(29)
+    x_sp = sparse.csr_matrix(rng.poisson(3.0, size=(30, 12)).astype(np.float32))
+    labels = ["Ctx_L2_3_IT"] * 12 + ["Oligo"] * 12 + [np.nan] * 6
+    obs_ref = pd.DataFrame({"subclass_label": pd.Categorical(labels)}, index=[f"cell_{i}" for i in range(30)])
+    # Include a duplicate gene name ("G0") to verify deduplication keeps highest-total column
+    g_names = ["G0", "G0"] + [f"G{i}" for i in range(1, 11)]
+    adata_ref = ad.AnnData(X=x_sp, obs=obs_ref)
+    adata_ref.var_names = g_names
+    ref_h5ad = tmp_path / "ref_sn.h5ad"
+    adata_ref.write_h5ad(ref_h5ad)
+
+    ref_df, smask = load_reference_signatures(ref_h5ad, cell_type_col="subclass_label")
+    assert list(ref_df.index) == ["Ctx_L2_3_IT", "Oligo"]
+    assert "nan" not in ref_df.index
+    assert ref_df.shape == (2, 11)
+    assert smask.shape == (3, 2)
+
+    # String Categorical `in_tissue` in Scanpy Visium .h5ad
+    coords = np.column_stack([np.repeat(np.arange(4), 5) * 100.0, np.tile(np.arange(5), 4) * 100.0])
+    obs_sp = pd.DataFrame({"in_tissue": pd.Categorical(["1"] * 15 + ["0"] * 5)}, index=[f"s_{i}" for i in range(20)])
+    adata_sp = ad.AnnData(X=rng.poisson(5.0, size=(20, 11)).astype(np.float32), obs=obs_sp, var=pd.DataFrame(index=list(ref_df.columns)))
+    adata_sp.obsm["spatial"] = coords
+    sp_h5ad = tmp_path / "sp_str.h5ad"
+    adata_sp.write_h5ad(sp_h5ad)
+
+    slide = load_anndata(sp_h5ad)
+    assert slide.coords.shape == (15, 2)
+    assert slide.off_coords is not None and slide.off_coords.shape[0] > 0

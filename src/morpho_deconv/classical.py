@@ -156,7 +156,8 @@ class MorphoBayesianDeconvolver:
             k_iso[r_idx, c_idx] = np.exp(-0.5 * (d / (0.85 * pitch)) ** 2)
             k_iso /= np.maximum(k_iso.sum(axis=1, keepdims=True), 1e-12)
 
-        m_sc = (1.0 - beta_glob) * np.eye(s_n) + beta_glob * k_iso
+        b_vec = np.where(k_iso.sum(axis=1) > 1e-12, beta_glob, 0.0)
+        m_sc = np.diag(1.0 - b_vec) + b_vec[:, None] * k_iso
         x_sub = np.maximum(x - 0.85 * amb[None, :], 0.0)
         x_clean = np.maximum(np.linalg.solve(m_sc.T @ m_sc + 0.04 * np.eye(s_n), m_sc.T @ x_sub), 0.0)
 

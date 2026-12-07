@@ -43,6 +43,7 @@ class SlideTensors:
     tt_col: torch.Tensor
     tt_dist: torch.Tensor
     tt_feat: torch.Tensor
+    has_tt_nb: torch.Tensor
     all_src: torch.Tensor
     all_dst: torch.Tensor
     all_dist: torch.Tensor
@@ -59,7 +60,7 @@ class SlideTensors:
 
     def to(self, device: torch.device) -> "SlideTensors":
         for name in (
-            "counts_t", "counts_all", "tt_row", "tt_col", "tt_dist", "tt_feat",
+            "counts_t", "counts_all", "tt_row", "tt_col", "tt_dist", "tt_feat", "has_tt_nb",
             "all_src", "all_dst", "all_dist", "adj_gated",
             "node_feat", "prior_feat", "log_n", "strata", "log_bg_init", "init_logw",
         ):
@@ -115,9 +116,11 @@ def build_slide_tensors(slide, init_w: np.ndarray, dtype=torch.float32) -> Slide
             np.abs(slide.strata[tt_row] - slide.strata[tt_col]).sum(axis=1),
             np.linalg.norm(he_z[tt_row] - he_z[tt_col], axis=1),
         ], axis=1)
+        has_tt_nb = (np.bincount(tt_row, minlength=s_n) > 0).astype(np.float64)
     else:
         tt_row = tt_col = np.zeros(0, dtype=np.int64)
         tt_dist, tt_feat = np.zeros(0), np.zeros((0, 5))
+        has_tt_nb = np.zeros(s_n, dtype=np.float64)
 
     pairs = spatial.cKDTree(coords).query_pairs(r=rad, output_type="ndarray")
     if pairs.size:
@@ -151,7 +154,7 @@ def build_slide_tensors(slide, init_w: np.ndarray, dtype=torch.float32) -> Slide
         n_tissue=s_n, n_all=coords.shape[0], pitch=pitch,
         counts_t=t(slide.counts.astype(np.float64)), counts_all=t(counts_all),
         tt_row=torch.as_tensor(tt_row, dtype=torch.long), tt_col=torch.as_tensor(tt_col, dtype=torch.long),
-        tt_dist=t(tt_dist), tt_feat=t(tt_feat),
+        tt_dist=t(tt_dist), tt_feat=t(tt_feat), has_tt_nb=t(has_tt_nb),
         all_src=torch.as_tensor(all_src, dtype=torch.long), all_dst=torch.as_tensor(all_dst, dtype=torch.long),
         all_dist=t(all_dist), adj_gated=adj_sp, adj_bleed_sum=slide.adj_bleed.sum(axis=1),
         node_raw=node_raw, prior_raw=prior_raw, node_feat=None, prior_feat=None,
@@ -241,7 +244,8 @@ class LearnedBleedModel(nn.Module):
     def capture_tissue(self, w: torch.Tensor, st: SlideTensors) -> torch.Tensor:
         if self.mode == "none" or st.tt_row.numel() == 0:
             return w
-        beta, k_tt = self.spot_beta(st), self.edge_kernel(st)
+        beta = self.spot_beta(st) * st.has_tt_nb
+        k_tt = self.edge_kernel(st)
         inflow = torch.zeros_like(w).index_add(0, st.tt_row, k_tt[:, None] * w[st.tt_col])
         return (1.0 - beta)[:, None] * w + beta[:, None] * inflow
 
@@ -320,7 +324,7 @@ class LearnedBleedModel(nn.Module):
             diag_m = torch.ones(s_n, dtype=dtype, device=device)
             a_bread, a_meat = (y_t[:, None] ** 2) * info_mu, (y_t[:, None] ** 2) * meat_mu
         else:
-            beta, k_tt = self.spot_beta(st), self.edge_kernel(st)
+            beta, k_tt = self.spot_beta(st) * st.has_tt_nb, self.edge_kernel(st)
             diag_m = 1.0 - beta
             diag_w = (y_t * diag_m) ** 2
             edge_w = (y_t[st.tt_row] * beta[st.tt_row] * k_tt) ** 2

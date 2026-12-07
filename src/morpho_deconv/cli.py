@@ -18,7 +18,7 @@ from morpho_deconv.stress import run_ood_stress_suite
 
 
 def _cmd_benchmark(args: argparse.Namespace) -> None:
-    if args.learned_modes and args.workers == 1:
+    if args.learned_modes and args.workers == 1 and args.threads > 0:
         torch.set_num_threads(args.threads)
     t0 = time.time()
     res = run_loso_benchmark(
@@ -33,21 +33,23 @@ def _cmd_benchmark(args: argparse.Namespace) -> None:
     print(ss[ss["Metric"] == "MAE_27"].to_string(index=False, float_format=lambda x: f"{x:.4g}"))
     if not res["calibration"].empty:
         print("\n90% HPD calibration:")
-        print(res["calibration"].groupby("Model")[["Coverage_90_All", "Coverage_90_Present", "Mean_CI_Width"]].mean().to_string(float_format=lambda x: f"{x:.3f}"))
+        print(res["calibration"].groupby("Model", sort=False)[["Coverage_90_All", "Coverage_90_Present", "Mean_CI_Width"]].mean().to_string(float_format=lambda x: f"{x:.3f}"))
 
 
 def _cmd_stress(args: argparse.Namespace) -> None:
-    torch.set_num_threads(args.threads)
+    if args.threads > 0:
+        torch.set_num_threads(args.threads)
     t0 = time.time()
     df_s, df_c = run_ood_stress_suite(args.spots_per_slide, args.seed, Path(args.output_dir), args.train_iters, args.test_iters, args.device)
     print(f"\nCompleted OOD stress suite in {time.time() - t0:.1f}s\n")
-    print(df_s.pivot_table(index="Regime", columns="Model", values="MAE_27").to_string(float_format=lambda x: f"{x:.4f}"))
+    print(df_s.pivot_table(index="Regime", columns="Model", values="MAE_27", sort=False).to_string(float_format=lambda x: f"{x:.4f}"))
     print("\n90% HPD Coverage:")
-    print(df_c.pivot_table(index="Regime", columns="Model", values="Coverage_90_All").to_string(float_format=lambda x: f"{x:.3f}"))
+    print(df_c.pivot_table(index="Regime", columns="Model", values="Coverage_90_All", sort=False).to_string(float_format=lambda x: f"{x:.3f}"))
 
 
 def _cmd_run_visium(args: argparse.Namespace) -> None:
-    torch.set_num_threads(args.threads)
+    if args.threads > 0:
+        torch.set_num_threads(args.threads)
     t0 = time.time()
     src = Path(args.input)
     slide = load_visium_spaceranger(src, args.slide_id, args.genotype) if src.is_dir() else load_anndata(src, args.slide_id, args.genotype)

@@ -52,7 +52,16 @@ def _read_tissue_positions(spatial_dir: Path) -> pd.DataFrame:
         df = pd.read_csv(v1, header=None, names=cols)
     else:
         raise FileNotFoundError(f"Missing tissue_positions(.csv|_list.csv) in {spatial_dir}")
-    return df.set_index("barcode")
+    df = df.set_index("barcode")
+    return df[~df.index.duplicated(keep="first")]
+
+
+def _parse_in_tissue(series: pd.Series) -> np.ndarray:
+    """Robustly parses Space Ranger / Scanpy `in_tissue` across int, float, bool, Categorical, and Pandas 3 StringDtype."""
+    if pd.api.types.is_bool_dtype(series):
+        return series.to_numpy(dtype=bool)
+    num = pd.to_numeric(series.astype(str).str.strip().replace({"True": "1", "true": "1", "False": "0", "false": "0"}), errors="coerce")
+    return num.fillna(0).to_numpy(dtype=np.int64) == 1
 
 
 def _select_peripheral_glass_spots(tissue_coords: np.ndarray, off_coords: np.ndarray, max_dist_factor: float = 3.0) -> np.ndarray:
@@ -82,6 +91,8 @@ def _assemble_slide(
     um_per_px = VISIUM_SPOT_DIAMETER_UM / max(spot_diam_fullres, 1e-6)
     coords_um = xy_full * um_per_px
     t_idx, o_idx = np.where(in_tissue)[0], np.where(~in_tissue)[0]
+    if t_idx.size == 0:
+        raise ValueError(f"Slide '{slide_id}' contains zero in-tissue spots.")
     coords_t = coords_um[t_idx]
     counts_t = mat[t_idx, :].toarray().astype(np.float64)
     barcodes_t = [barcodes[i] for i in t_idx]
@@ -103,7 +114,13 @@ def _assemble_slide(
     n_s = coords_t.shape[0]
     n_tilde = n_tilde_override if n_tilde_override is not None else (vis.n_tilde if vis is not None else np.full(n_s, 10.0))
     strata = strata_override if strata_override is not None else (vis.strata if vis is not None else np.tile([0.45, 0.45, 0.10], (n_s, 1)))
-    plip_raw = plip_override if plip_override is not None else (vis.plip_raw if vis is not None else np.log1p(counts_t[:, : min(64, counts_t.shape[1])]))
+    if plip_override is not None:
+        plip_raw = plip_override
+    elif vis is not None:
+        plip_raw = vis.plip_raw
+    else:
+        top_g = np.argsort(counts_t.var(axis=0))[::-1][: min(64, counts_t.shape[1])]
+        plip_raw = np.log1p(counts_t[:, np.sort(top_g)])
     he_feats = vis.he_feats if vis is not None else np.zeros((n_s, 8))
 
     return SpatialSlide(
@@ -120,10 +137,15 @@ def load_reference_signatures(ref_path: str | Path, cell_type_col: str = "cell_t
         adata = ad.read_h5ad(path)
         if cell_type_col not in adata.obs.columns:
             raise KeyError(f"Column '{cell_type_col}' not found in reference adata.obs")
-        x = adata.X.toarray() if sparse.issparse(adata.X) else np.asarray(adata.X, dtype=np.float64)
-        df = pd.DataFrame(x, columns=adata.var_names.astype(str))
-        df[cell_type_col] = adata.obs[cell_type_col].astype(str).values
-        ref_df = df.groupby(cell_type_col).mean()
+        valid = adata.obs[cell_type_col].notna().to_numpy(dtype=bool)
+        if not np.any(valid):
+            raise ValueError(f"Column '{cell_type_col}' contains no non-null cell-type labels")
+        labels = adata.obs[cell_type_col].to_numpy()[valid].astype(str)
+        mat = adata.X.tocsr()[valid] if sparse.issparse(adata.X) else sparse.csr_matrix(np.asarray(adata.X, dtype=np.float64)[valid])
+        mat, genes = _deduplicate_genes(mat, list(adata.var_names.astype(str)))
+        cts = sorted(np.unique(labels))
+        means = np.vstack([np.asarray(mat[labels == ct].mean(axis=0)).ravel() for ct in cts])
+        ref_df = pd.DataFrame(means, index=cts, columns=genes)
     else:
         sep = "\t" if path.suffix.lower() in (".tsv", ".txt") else ","
         ref_df = pd.read_csv(path, sep=sep, index_col=0)
@@ -201,7 +223,8 @@ def load_visium_spaceranger(
     mat = mat[[bc_map[b] for b in bc_keep], :]
     pos = pos_df.loc[bc_keep]
 
-    sf = json.loads((spatial_dir / "scalefactors_json.json").read_text(encoding="utf-8"))
+    sf_path = spatial_dir / "scalefactors_json.json"
+    sf = json.loads(sf_path.read_text(encoding="utf-8")) if sf_path.exists() else {}
     spot_diam = float(sf.get("spot_diameter_fullres", 80.0))
     hires, lowres = spatial_dir / "tissue_hires_image.png", spatial_dir / "tissue_lowres_image.png"
     img_path, img_scalef = (hires, float(sf.get("tissue_hires_scalef", 1.0))) if (prefer_hires and hires.exists()) else (
@@ -211,7 +234,7 @@ def load_visium_spaceranger(
     xy_full = np.column_stack([pos["pxl_col_in_fullres"].to_numpy(float), pos["pxl_row_in_fullres"].to_numpy(float)])
     return _assemble_slide(
         slide_id or outs.name, genotype, mat, genes, bc_keep, xy_full,
-        pos["in_tissue"].to_numpy(int) == 1, spot_diam, img_rgb, img_scalef,
+        _parse_in_tissue(pos["in_tissue"]), spot_diam, img_rgb, img_scalef,
     )
 
 
@@ -248,7 +271,7 @@ def load_anndata(
                 img_scalef = float(sf.get(sf_key, 1.0))
                 break
 
-    in_tissue = adata.obs["in_tissue"].to_numpy(int) == 1 if "in_tissue" in adata.obs.columns else np.ones(adata.n_obs, dtype=bool)
+    in_tissue = _parse_in_tissue(adata.obs["in_tissue"]) if "in_tissue" in adata.obs.columns else np.ones(adata.n_obs, dtype=bool)
     t_idx = np.where(in_tissue)[0]
     n_ov = np.maximum(adata.obs[n_tilde_col].to_numpy(float)[t_idx], 0.5) if (n_tilde_col and n_tilde_col in adata.obs.columns) else None
     st_ov = None

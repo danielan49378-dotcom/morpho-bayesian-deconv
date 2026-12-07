@@ -156,3 +156,30 @@ def test_deterministic_reproducibility():
     r1, r2 = _run(), _run()
     for k in ("w_mean", "p_mean", "p_lo", "p_hi", "beta"):
         np.testing.assert_allclose(r1[k], r2[k], rtol=0.0, atol=1e-6)
+
+
+def test_isolated_spot_mass_conservation():
+    """Asserts row-stochastic mass conservation holds even when a slide has detached/isolated tissue spots."""
+    ref_obs, cohort = simulate_cohort(n_spots=48, n_genes=40, seed=55)
+    cohort[3].coords[0] = np.array([-5000.0, -5000.0])  # detach spot 0 beyond 2.1 * pitch
+    fit_project_pca(cohort[:3], cohort[3], k=8)
+    for s in cohort:
+        build_spatial_graphs(s)
+
+    classical = MorphoBayesianDeconvolver(ref_obs)
+    classical.fit_training_priors(cohort[:3])
+    w_sc, p_sc = classical.solve_spotclean_twostep(cohort[3])
+    assert np.all(np.isfinite(w_sc)) and np.allclose(p_sc.sum(axis=1), 1.0, atol=1e-9)
+
+    tr_t = [build_slide_tensors(s, w0) for s, w0 in zip(cohort[:3], classical.train_anchor_w)]
+    te_t = build_slide_tensors(cohort[3], w_sc)
+    assert float(te_t.has_tt_nb[0]) == 0.0
+    dec = LearnedDeconvolver(classical.ref_g * classical.umi_scale, STRATUM_MASK, mode="learned", train_iters=25, test_iters=20, seed=3, device="cpu").fit(tr_t)
+    res = dec.infer(te_t, n_post=50)
+    np.testing.assert_allclose(res["p_mean"].sum(axis=1), 1.0, atol=1e-5)
+
+    assert dec.model is not None
+    with torch.no_grad():
+        ones = torch.ones((te_t.n_tissue, 3), dtype=te_t.counts_t.dtype)
+        cap_ones = dec.model.capture_tissue(ones, te_t)
+    torch.testing.assert_close(cap_ones, ones, atol=1e-5, rtol=0.0)
