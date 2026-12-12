@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-11T00:33:32.819988</dc:date>
+    <dc:date>2026-12-11T19:16:56.915714</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -31,7 +31,7 @@ z
   </g>
   <g id="text_1">
    <!-- $g_{sg} = \frac{x_{sg}}{\mu_{sg}} - \frac{x_{sg} + \alpha_g}{\mu_{sg} + \alpha_g}, \qquad m_{sg} = \max\!\left(\frac{G}{G - C - 1}\,g_{sg}^2,\;\frac{\alpha_g}{\mu_{sg}(\alpha_g + \mu_{sg})}\right)$ -->
-   <g style="fill: #1e2761" transform="translate(78.72 15.6) scale(0.12 -0.12)">
+   <g transform="translate(78.72 15.6) scale(0.12 -0.12)">
     <defs>
      <path id="STIXGeneral-Italic-4a" d="M 3014 2342 
 L 2701 2342 
@@ -698,7 +698,7 @@ z
   </g>
   <g id="text_2">
    <!-- $\Sigma_{\mathrm{full},s} = H_{\mathrm{full},s}^{-1}\!\left(J_{\mathrm{NB},s}(m_s) + H_{\mathrm{prior},s}\right) H_{\mathrm{full},s}^{-1}, \qquad \Sigma_{uu,s} = (\Sigma_{\mathrm{full},s})_{1:C,\,1:C} \in \mathbb{R}^{C \times C}\ \ (\mathrm{float64})$ -->
-   <g style="fill: #1e2761" transform="translate(4.32 58.728) scale(0.12 -0.12)">
+   <g transform="translate(4.32 58.728) scale(0.12 -0.12)">
     <defs>
      <path id="STIXGeneral-Regular-262" d="M 3840 1306 
 L 3661 0 

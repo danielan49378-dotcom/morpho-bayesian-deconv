@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-11T00:33:32.589522</dc:date>
+    <dc:date>2026-12-11T19:16:56.706405</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -31,7 +31,7 @@ z
   </g>
   <g id="text_1">
    <!-- $\tilde{w}_i = (1 - \beta_i) w_i + \beta_i \sum_{j \in \mathcal{N}(i)} K_{ij} w_j \quad (\mathrm{in\text{-}tissue}),\qquad \tilde{w}_k = \sum_{j \in \mathcal{N}_{\mathrm{tissue}}(k)} K^{\mathrm{off}}_{jk} \beta_j w_j \quad (\mathrm{bare\text{-}glass})$ -->
-   <g style="fill: #1e2761" transform="translate(17.374 15.3) scale(0.122 -0.122)">
+   <g transform="translate(17.374 15.3) scale(0.122 -0.122)">
     <defs>
      <path id="STIXGeneral-Regular-201" d="M -602 4083 
 L -416 4083 
@@ -950,7 +950,7 @@ z
   </g>
   <g id="text_2">
    <!-- $\beta_i = \beta_{\max}\,\sigma\!\left(b_0 + s_\beta \tanh g_\phi(h_i, \varepsilon_i)\right), \qquad K_{ij}^{(g)} = \mathrm{softmax}_{j \in \mathcal{N}(i)}\!\left(-\frac{d_{ij}}{\lambda} + \alpha_{\mathrm{gene}} d_g + 2.5\tanh f_\theta(e_{ij})\right)$ -->
-   <g style="fill: #1e2761" transform="translate(4.32 78.666) scale(0.122 -0.122)">
+   <g transform="translate(4.32 78.666) scale(0.122 -0.122)">
     <defs>
      <path id="STIXGeneral-Regular-50" d="M 4960 0 
 L 3565 0 

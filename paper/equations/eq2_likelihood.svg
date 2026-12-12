@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-11T00:33:32.667272</dc:date>
+    <dc:date>2026-12-11T19:16:56.775270</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -31,7 +31,7 @@ z
   </g>
   <g id="text_1">
    <!-- $X_{ig} \sim \mathrm{NegBin}(\mu_{ig}, \alpha_g), \quad \mu_{ig} = \exp(v_i)\!\left((\widetilde{W} R_{\mathrm{eff}})_{ig} + \exp(\log b_g)\right), \quad R_{\mathrm{eff},cg} = R_{\mathrm{obs},cg}\exp(\gamma_g)$ -->
-   <g style="fill: #1e2761" transform="translate(4.32 15.058) scale(0.118 -0.118)">
+   <g transform="translate(4.32 15.058) scale(0.118 -0.118)">
     <defs>
      <path id="STIXGeneral-Italic-3b" d="M 4192 4179 
 L 4192 4077 
@@ -1055,7 +1055,7 @@ z
   </g>
   <g id="text_2">
    <!-- $\log t_s \sim \mathcal{N}(\log \tilde{n}_s,\, \sigma_n^2), \qquad f_s \sim \mathrm{Dirichlet}\!\left(\kappa \cdot (p_s S_{\mathrm{mask}}^\top C)\right)$ -->
-   <g style="fill: #1e2761" transform="translate(80.843 57.531) scale(0.118 -0.118)">
+   <g transform="translate(80.843 57.531) scale(0.118 -0.118)">
     <defs>
      <path id="STIXGeneral-Italic-57" d="M 1894 2739 
 L 1862 2534 

@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-11T00:33:32.741608</dc:date>
+    <dc:date>2026-12-11T19:16:56.837540</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -31,7 +31,7 @@ z
   </g>
   <g id="text_1">
    <!-- $\mathrm{Gate\ A\ (Cross\text{-}Platform):}\quad s_{\mathrm{plat}} = \mathrm{std}\!\left(\log_2 \frac{\bar{X}_{\mathrm{tissue}} + 1}{\bar{R}_{\mathrm{ref}} + 1}\right) \geq 0.85 \;\Rightarrow\; \gamma_g \sim \mathcal{N}(\hat{\gamma}_{g,\mathrm{anchor}},\, 0.65^2)$ -->
-   <g style="fill: #1e2761" transform="translate(42.73 16.28) scale(0.115 -0.115)">
+   <g transform="translate(42.73 16.28) scale(0.115 -0.115)">
     <defs>
      <path id="STIXGeneral-Regular-2a" d="M 4538 2266 
 L 4538 2150 
@@ -1412,7 +1412,7 @@ z
   </g>
   <g id="text_2">
    <!-- $\mathrm{Gate\ B\ (Pan\text{-}Organ):}\quad \Delta_{\mathrm{strata}} = \|\hat{\pi}_{\mathrm{slide}}^{\mathrm{NNLS}} - \bar{\pi}_{\mathrm{train}}\|_1 \geq 0.30 \;\Rightarrow\; \mathrm{Empirical\ Bayes\ Image\ Prior\ Attenuation}$ -->
-   <g style="fill: #1e2761" transform="translate(4.32 59.6805) scale(0.115 -0.115)">
+   <g transform="translate(4.32 59.6805) scale(0.115 -0.115)">
     <defs>
      <path id="STIXGeneral-Regular-25" d="M 2701 2234 
 L 2701 2227 

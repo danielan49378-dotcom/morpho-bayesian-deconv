@@ -38,38 +38,41 @@ def fig_uri(name: str) -> str:
 BASE_CSS = """
   * { box-sizing: border-box; }
   body {
-    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    font-size: 9.7pt;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10.2pt;
     line-height: 1.42;
-    color: #202124;
+    color: #000000;
     margin: 0;
     padding: 0;
   }
   .header-block {
-    border-bottom: 2.5px solid #1E2761;
+    border-bottom: 1.5px solid #000000;
     padding-bottom: 8px;
     margin-bottom: 12px;
   }
   h1.title {
-    font-size: 17pt;
-    line-height: 1.2;
-    color: #1E2761;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 16.5pt;
+    line-height: 1.22;
+    color: #000000;
     margin: 0 0 4px 0;
     font-weight: 700;
   }
-  .meta { font-size: 9pt; color: #5F6368; }
-  .meta strong { color: #1E2761; }
+  .meta { font-size: 9.5pt; color: #000000; }
+  .meta strong { color: #000000; }
   h1.sec {
+    font-family: 'Times New Roman', Times, serif;
     font-size: 12.6pt;
-    color: #1E2761;
-    border-bottom: 1px solid #DADCE0;
+    color: #000000;
+    border-bottom: 1px solid #000000;
     padding-bottom: 2px;
     margin: 13px 0 6px 0;
     break-after: avoid;
   }
   h2.subsec {
-    font-size: 10.4pt;
-    color: #2C3E75;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10.8pt;
+    color: #000000;
     margin: 9px 0 4px 0;
     break-after: avoid;
   }
@@ -77,31 +80,23 @@ BASE_CSS = """
   ul, ol { margin: 3px 0 7px 18px; padding: 0; }
   li { margin-bottom: 3px; text-align: justify; }
   code {
-    font-family: 'Consolas', 'Courier New', monospace;
-    font-size: 8.6pt;
-    background: #F1F3F4;
-    padding: 0 3px;
-    border-radius: 2px;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 9.8pt;
+    background: transparent;
+    color: #000000;
+    padding: 0;
   }
-  .box-blue {
-    background: #F3F6FC;
-    border-left: 3.5px solid #1E2761;
-    padding: 8px 11px;
-    margin: 7px 0 9px 0;
-    break-inside: avoid;
-  }
-  .box-green {
-    background: #E6F4EA;
-    border-left: 3.5px solid #137333;
-    padding: 8px 11px;
+  .box-blue, .box-green {
+    background: #FFFFFF;
+    border-left: 2px solid #000000;
+    padding: 6px 10px;
     margin: 7px 0 9px 0;
     break-inside: avoid;
   }
   .eq-box {
-    background: #F8F9FA;
-    border: 1px solid #E8EAED;
-    border-radius: 3px;
-    padding: 5px 8px;
+    background: #FFFFFF;
+    border: none;
+    padding: 4px 8px;
     margin: 6px auto 8px auto;
     text-align: center;
     break-inside: avoid;
@@ -113,30 +108,38 @@ BASE_CSS = """
     text-align: center;
     break-inside: avoid;
   }
-  figure img { max-width: 100%; height: auto; border: 1px solid #E8EAED; border-radius: 2px; }
+  figure img { max-width: 100%; height: auto; border: none; }
   figcaption {
-    font-size: 8.3pt;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 8.8pt;
     line-height: 1.3;
-    color: #4A4D52;
+    color: #000000;
     text-align: left;
     margin-top: 3px;
   }
-  figcaption strong { color: #1E2761; }
+  figcaption strong { color: #000000; }
   .table-wrap { margin: 7px 0 9px 0; break-inside: avoid; }
-  table { width: 100%; border-collapse: collapse; font-size: 8.1pt; }
-  th { background: #1E2761; color: #FFFFFF; padding: 4px 5px; text-align: left; }
-  th code { background: transparent; color: #FFFFFF; }
-  td { padding: 3.5px 5px; border-bottom: 1px solid #E0E3E7; text-align: left; vertical-align: top; }
-  tr.win-row { background: #E6F4EA; font-weight: 700; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 8.6pt;
+    color: #000000;
+    border-top: 1.5px solid #000000;
+    border-bottom: 1.5px solid #000000;
+  }
+  th { background: #FFFFFF; color: #000000; font-weight: 700; padding: 4px 5px; text-align: left; border-bottom: 1px solid #000000; }
+  th code { background: transparent; color: #000000; }
+  td { padding: 3.5px 5px; border-bottom: 0.5px solid #000000; text-align: left; vertical-align: top; color: #000000; }
+  tr.win-row { background: #FFFFFF; font-weight: 700; }
   .qa-card {
-    border: 1px solid #DADCE0;
-    border-left: 3.5px solid #2C3E75;
-    border-radius: 3px;
+    border: 1px solid #000000;
     padding: 6px 10px;
     margin: 6px 0;
     break-inside: avoid;
+    color: #000000;
   }
-  .qa-q { font-weight: 700; color: #1E2761; margin-bottom: 3px; }
+  .qa-q { font-weight: 700; color: #000000; margin-bottom: 3px; }
 """
 
 
@@ -151,9 +154,9 @@ def wrap_doc(doc_title: str, header_title: str, subtitle: str, body_html: str) -
     size: letter;
     margin: 0.65in 0.68in 0.68in 0.68in;
     @top-left {{ content: ""; }}
-    @top-center {{ content: "{doc_title}"; font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-size: 8pt; color: #5F6368; }}
+    @top-center {{ content: "{doc_title}"; font-family: 'Times New Roman', Times, serif; font-size: 8.5pt; color: #000000; }}
     @top-right {{ content: ""; }}
-    @bottom-center {{ content: "Page " counter(page) " of " counter(pages); font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-size: 8pt; color: #5F6368; }}
+    @bottom-center {{ content: "Page " counter(page) " of " counter(pages); font-family: 'Times New Roman', Times, serif; font-size: 8.5pt; color: #000000; }}
   }}
   {BASE_CSS}
 </style>

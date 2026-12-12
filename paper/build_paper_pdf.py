@@ -34,87 +34,86 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     @top-left { content: ""; }
     @top-center {
       content: "morpho-deconv v6.0.0";
-      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-      font-size: 8pt;
-      color: #5F6368;
+      font-family: 'Times New Roman', Times, serif;
+      font-size: 8.5pt;
+      color: #000000;
     }
     @top-right { content: ""; }
     @bottom-center {
       content: "Page " counter(page) " of " counter(pages);
-      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-      font-size: 8pt;
-      color: #5F6368;
+      font-family: 'Times New Roman', Times, serif;
+      font-size: 8.5pt;
+      color: #000000;
     }
   }
   * { box-sizing: border-box; }
   body {
-    font-family: 'Georgia', 'Times New Roman', serif;
-    font-size: 10pt;
-    line-height: 1.44;
-    color: #202124;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10.5pt;
+    line-height: 1.42;
+    color: #000000;
     margin: 0;
     padding: 0;
   }
   .header-block {
-    border-bottom: 2px solid #1E2761;
+    border-bottom: 1.5px solid #000000;
     padding-bottom: 8px;
     margin-bottom: 12px;
   }
   h1.title {
-    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    font-size: 17.5pt;
-    line-height: 1.2;
-    color: #1E2761;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 16.5pt;
+    line-height: 1.22;
+    color: #000000;
     margin: 0 0 6px 0;
     font-weight: 700;
   }
   .authors {
-    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    font-size: 9.5pt;
-    color: #3C4043;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10pt;
+    color: #000000;
   }
-  .authors strong { color: #1E2761; }
+  .authors strong { color: #000000; }
   h1, h2 {
-    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    color: #1E2761;
+    font-family: 'Times New Roman', Times, serif;
+    color: #000000;
     break-after: avoid;
     page-break-after: avoid;
   }
   h1.sec {
     font-size: 13pt;
-    border-bottom: 1px solid #DADCE0;
+    border-bottom: 1px solid #000000;
     padding-bottom: 2px;
     margin: 14px 0 6px 0;
   }
   h2.subsec {
-    font-size: 10.6pt;
-    color: #2C3E75;
+    font-size: 11pt;
+    color: #000000;
     margin: 10px 0 4px 0;
   }
   p { margin: 0 0 6px 0; text-align: justify; }
   code {
-    font-family: 'Consolas', 'Courier New', monospace;
-    font-size: 8.8pt;
-    background: #F1F3F4;
-    padding: 0 3px;
-    border-radius: 2px;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10pt;
+    background: transparent;
+    color: #000000;
+    padding: 0;
   }
   .abstract-box {
-    background: #F3F6FC;
-    border-left: 3.5px solid #1E2761;
-    padding: 9px 12px;
+    background: #FFFFFF;
+    border-top: 1px solid #000000;
+    border-bottom: 1px solid #000000;
+    padding: 8px 4px;
     margin: 8px 0 12px 0;
-    border-radius: 2px;
-    font-size: 9.4pt;
-    line-height: 1.42;
+    font-size: 9.8pt;
+    line-height: 1.4;
   }
   .abstract-box p { margin: 0; }
   .eq-box {
-    background: #F8F9FA;
-    border: 1px solid #E8EAED;
-    border-radius: 3px;
-    padding: 5px 8px;
-    margin: 7px auto 8px auto;
+    background: #FFFFFF;
+    border: none;
+    padding: 4px 8px;
+    margin: 6px auto 8px auto;
     text-align: center;
     break-inside: avoid;
     page-break-inside: avoid;
@@ -127,9 +126,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     margin: 0 auto;
   }
   .eq-num {
-    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    font-size: 8.5pt;
-    color: #5F6368;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 9.5pt;
+    color: #000000;
     position: absolute;
     right: 8px;
     top: 50%;
@@ -144,18 +143,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   figure img {
     max-width: 100%;
     height: auto;
-    border: 1px solid #E8EAED;
-    border-radius: 2px;
+    border: none;
   }
   figcaption, .table-caption {
-    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    font-size: 8.4pt;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 9pt;
     line-height: 1.32;
-    color: #4A4D52;
+    color: #000000;
     text-align: left;
     margin-top: 4px;
   }
-  figcaption strong, .table-caption strong { color: #1E2761; }
+  figcaption strong, .table-caption strong { color: #000000; }
   .table-wrap {
     margin: 8px 0 10px 0;
     break-inside: avoid;
@@ -164,32 +162,37 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   table {
     width: 100%;
     border-collapse: collapse;
-    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-    font-size: 7.9pt;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 8.6pt;
+    color: #000000;
+    border-top: 1.5px solid #000000;
+    border-bottom: 1.5px solid #000000;
   }
   th {
-    background: #1E2761;
-    color: #FFFFFF;
-    font-weight: 600;
+    background: #FFFFFF;
+    color: #000000;
+    font-weight: 700;
     text-align: center;
     padding: 4px 5px;
-    border-bottom: 1.5px solid #1E2761;
+    border-bottom: 1px solid #000000;
   }
   th:first-child, td:first-child { text-align: left; }
   td {
     padding: 3.5px 5px;
-    border-bottom: 1px solid #E0E3E7;
+    border-bottom: 0.5px solid #000000;
     text-align: center;
+    color: #000000;
   }
-  tr.ext-row { background: #F5F8FE; }
-  tr.win-row { background: #E6F4EA; font-weight: 700; }
-  td.best { color: #137333; font-weight: 700; }
+  tr.ext-row { background: #FFFFFF; }
+  tr.win-row { background: #FFFFFF; font-weight: 700; }
+  td.best { color: #000000; font-weight: 700; }
   .callout-green {
-    background: #E6F4EA;
-    border-left: 3.5px solid #137333;
-    padding: 7px 10px;
+    background: #FFFFFF;
+    border-left: 2px solid #000000;
+    padding: 6px 10px;
     margin: 8px 0;
-    font-size: 9pt;
+    font-size: 9.5pt;
+    color: #000000;
     break-inside: avoid;
   }
   .refs {

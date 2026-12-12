@@ -99,7 +99,7 @@ def render_equations() -> None:
         n = len(lines)
         for idx, line in enumerate(lines):
             y = 0.72 if (n == 2 and idx == 0) else 0.28
-            fig.text(0.5, y, line, ha="center", va="center", fontsize=fsz, color=NAVY)
+            fig.text(0.5, y, line, ha="center", va="center", fontsize=fsz, color="#000000")
         out = EQ_DIR / fname
         fig.savefig(out, format="svg", transparent=True, bbox_inches="tight", pad_inches=0.06)
         plt.close(fig)
