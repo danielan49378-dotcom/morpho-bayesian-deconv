@@ -1,0 +1,55 @@
+{
+  "slide_id": "Human_Prostate_Cancer_FFPE",
+  "genotype": "Human_Prostate_FFPE",
+  "n_tissue_spots": 4371,
+  "n_glass_spots": 386,
+  "raw_tissue_umis": 60642590.0,
+  "glass_umis_recovered": 1283548.5013137676,
+  "ambient_umis_removed": 2573157.1026719427,
+  "SPIS_score": 72.24540833423079,
+  "QC_grade": "B (Mild Lateral Diffusion)",
+  "recommended_action": "REVIEW \u2014 Mild lateral diffusion detected; use somatic de-bled layer (counts_debled) for boundary L-R.",
+  "lambda_um": 70.01737976074219,
+  "beta_median": 0.05425434187054634,
+  "beta_p95": 0.07228875160217285,
+  "high_bleed_spot_pct": 0.0,
+  "porosity_mean": 0.7539859191009366,
+  "porosity_iqr": 0.05652305483818054,
+  "top_phantom_lr_alerts": [
+    {
+      "ligand": "FN1",
+      "receptor": "ITGB1",
+      "category": "Boundary_Stroma_Tumor",
+      "phantom_reduction_pct": 3.612403109129725,
+      "plaque_or_niche_fold_debled": 1.1946755871340136
+    },
+    {
+      "ligand": "COL1A1",
+      "receptor": "ITGB1",
+      "category": "Boundary_Stroma_Tumor",
+      "phantom_reduction_pct": 3.2332325950535714,
+      "plaque_or_niche_fold_debled": 1.1838674956977557
+    },
+    {
+      "ligand": "FN1",
+      "receptor": "ITGAV",
+      "category": "Boundary_Stroma_Tumor",
+      "phantom_reduction_pct": 2.94532897273217,
+      "plaque_or_niche_fold_debled": 1.1843220365814202
+    },
+    {
+      "ligand": "COL1A2",
+      "receptor": "ITGB1",
+      "category": "Boundary_Stroma_Tumor",
+      "phantom_reduction_pct": 2.93278115692342,
+      "plaque_or_niche_fold_debled": 1.1456473967806913
+    },
+    {
+      "ligand": "MIF",
+      "receptor": "CD74",
+      "category": "Tumor_Macrophage_Niche",
+      "phantom_reduction_pct": 2.708999861023637,
+      "plaque_or_niche_fold_debled": 1.2114225149579245
+    }
+  ]
+}

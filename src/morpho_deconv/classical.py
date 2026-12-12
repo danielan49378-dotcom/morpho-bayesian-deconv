@@ -5,7 +5,8 @@ from __future__ import annotations
 import copy
 import math
 import numpy as np
-from scipy import optimize, spatial
+from scipy import optimize, sparse, spatial
+from scipy.sparse import linalg as sp_linalg
 
 from morpho_deconv.graphs import estimate_spot_pitch, heuristic_mix_op
 from morpho_deconv.types import STRATUM_MASK, SpatialSlide
@@ -149,17 +150,24 @@ class MorphoBayesianDeconvolver:
             beta_glob = 0.12
 
         pairs = spatial.cKDTree(slide.coords).query_pairs(r=2.1 * pitch, output_type="ndarray")
-        k_iso = np.zeros((s_n, s_n), dtype=np.float64)
         if pairs.size:
             r_idx, c_idx = np.concatenate([pairs[:, 0], pairs[:, 1]]), np.concatenate([pairs[:, 1], pairs[:, 0]])
             d = np.linalg.norm(slide.coords[r_idx] - slide.coords[c_idx], axis=1)
-            k_iso[r_idx, c_idx] = np.exp(-0.5 * (d / (0.85 * pitch)) ** 2)
-            k_iso /= np.maximum(k_iso.sum(axis=1, keepdims=True), 1e-12)
+            w_iso = np.exp(-0.5 * (d / (0.85 * pitch)) ** 2)
+            row_sum = np.bincount(r_idx, weights=w_iso, minlength=s_n)
+            k_iso = sparse.csr_matrix((w_iso / np.maximum(row_sum[r_idx], 1e-12), (r_idx, c_idx)), shape=(s_n, s_n), dtype=np.float64)
+            b_vec = np.where(row_sum > 1e-12, beta_glob, 0.0)
+        else:
+            k_iso = sparse.csr_matrix((s_n, s_n), dtype=np.float64)
+            b_vec = np.zeros(s_n, dtype=np.float64)
 
-        b_vec = np.where(k_iso.sum(axis=1) > 1e-12, beta_glob, 0.0)
-        m_sc = np.diag(1.0 - b_vec) + b_vec[:, None] * k_iso
+        m_sc = (sparse.diags(1.0 - b_vec, format="csr") + sparse.diags(b_vec, format="csr") @ k_iso).tocsr()
         x_sub = np.maximum(x - 0.85 * amb[None, :], 0.0)
-        x_clean = np.maximum(np.linalg.solve(m_sc.T @ m_sc + 0.04 * np.eye(s_n), m_sc.T @ x_sub), 0.0)
+        lhs = (m_sc.T @ m_sc + 0.04 * sparse.eye(s_n, format="csr")).tocsc()
+        rhs = m_sc.T @ x_sub
+        x_clean = np.maximum(sp_linalg.spsolve(lhs, rhs), 0.0)
+        if x_clean.ndim == 1:
+            x_clean = x_clean[:, None]
 
         clean = copy.copy(slide)
         clean.counts = x_clean

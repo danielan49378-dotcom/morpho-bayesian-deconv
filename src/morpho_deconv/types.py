@@ -95,6 +95,8 @@ def area_normalized_count(
 class SpatialSlide:
     """Observable spatial transcriptomics + H&E slide container.
 
+    Biophysical stain fields (`porosity`, `hem_od`, `eosin_od`, `structure_tensor`)
+    are strictly observable Beer-Lambert optical-density quantities from brightfield H&E.
     Fields below the ground-truth divider (`is_plaque`, `bleed_rate_true`,
     `mix_true`, `w_true`, `p_true`) are strictly reserved for simulation
     evaluation and the explicitly labeled `M4_Oracle_Mixing` reference.
@@ -111,10 +113,14 @@ class SpatialSlide:
     is_boundary: np.ndarray | None = None
     pig_score: np.ndarray | None = None
     plip_pca: np.ndarray | None = None
-    adj_iso: np.ndarray | None = None
-    adj_gated: np.ndarray | None = None
-    adj_bleed: np.ndarray | None = None
+    adj_iso: object | None = None
+    adj_gated: object | None = None
+    adj_bleed: object | None = None
     he_feats: np.ndarray | None = None
+    porosity: np.ndarray | None = None
+    hem_od: np.ndarray | None = None
+    eosin_od: np.ndarray | None = None
+    structure_tensor: np.ndarray | None = None
     off_coords: np.ndarray | None = None
     off_counts: np.ndarray | None = None
     gene_names: list[str] | None = None

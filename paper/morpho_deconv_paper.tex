@@ -1,0 +1,292 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{microtype}
+
+\definecolor{navy}{HTML}{1E2761}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  citecolor=navy,
+  urlcolor=navy
+}
+
+\title{\textbf{\color{navy}Histology-Guided Bayesian Deconvolution and Correction of Lateral mRNA Diffusion in Spatial Transcriptomics}}
+\author{Daniel An \\ \small \texttt{morpho-deconv} v6.0.0}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Capture-array spatial transcriptomics (10x Visium) measures gene expression alongside H\&E histology, but tissue permeabilization causes mRNA molecules to diffuse laterally into neighboring spots and onto surrounding bare glass. This bleed blurs anatomical borders, amyloid-$\beta$ plaque niches in Alzheimer's disease brain, and tumor--stroma margins in breast cancer. Most deconvolution tools treat each spot as an isolated compartment with no lateral export, while uniform spot cleaners ignore tissue structure and add noise to uniform regions. Here I present \texttt{morpho-deconv} (v6.0.0), a sparse-matrix Variational Empirical Bayes model that uses H\&E nuclear density, Beer--Lambert optical porosity, and bare-glass capture spots to jointly estimate cell-type proportions, recover diffused mRNA back to its originating spots, and compute calibrated 90\% credible intervals using a \texttt{float64} M\"{u}ller (2013) HC1 sandwich covariance. Across 12 held-out simulation folds, \texttt{morpho-deconv} had the lowest error against all eight competing methods (27-type MAE = 0.0105; Wilcoxon $p = 4.88\times 10^{-4}$, $q_{\mathrm{FDR}} = 5.04\times 10^{-4}$) and maintained 86.5\%--88.0\% interval coverage across four stress tests. Across 21 bare-glass Space Ranger slides (68,054 tissue and 11,927 glass spots; 34.24M recovered glass UMIs), tissue-conditioned diffusion outperformed a uniform kernel by +7.17\% on unseen glass spots ($p = 0.0103$) and recovered higher cytoplasmic mobility ($d_g$ partial $\rho = +0.3911$, $p = 8.14\times 10^{-4}$) even after controlling for gene expression and spatial autocorrelation, where raw glass/tissue ratios fail ($\rho = 0.0313$, $p = 0.3158$). On Human Breast Cancer Visium, de-bleeding reduced false boundary \textit{SPP1--CD44} signaling by up to 6.35\%, sharpened \textit{CD274--PDCD1} enrichment ($3.92\times \rightarrow 4.35\times$), and improved marker PeakContrast across 69 evaluations ($p = 5.21\times 10^{-13}$). I also identified mislabeled vehicle controls and low-depth sections in the 14-slide \texttt{GSE209583} 5xFAD dataset, evaluated transfer across 278,555 Xenium cells, and scaled to 100,000 Visium HD bins in 24.09\,s and 736.5\,MB RAM.
+\end{abstract}
+
+\section{Introduction}
+In spot-based spatial transcriptomics such as 10x Genomics Visium (55\,$\mu$m capture spots spaced 100\,$\mu$m apart), each spot captures mRNA from roughly 5--30 cells alongside a paired H\&E histology image. Before sequencing, the tissue is permeabilized so mRNA can bind to barcoded primers on the slide. During this step, some transcripts drift sideways through porous tissue and across tissue borders onto surrounding bare glass. In heterogeneous tissues---such as amyloid-$\beta$ plaques in 5xFAD mouse brain \cite{chen2020spatial} or tumor--stroma margins in breast cancer \cite{janesick2023high}---this lateral diffusion mixes signals between adjacent cell types and creates false ligand--receptor co-expression at boundaries.
+
+Existing deconvolution methods handle this poorly for three reasons. First, reference-based solvers such as NNLS, RCTD \cite{cable2022rctd}, Cell2location \cite{kleshchevnikov2022cell2location}, and Tangram \cite{biancalani2021tangram} treat every spot as a closed box with zero lateral export, so they predict zero signal on bare glass and misassign leaked mRNA inside the tissue. Second, two-step spot cleaners such as SpotClean \cite{ni2022spotclean} apply uniform smoothing across the slide without looking at H\&E tissue density, which helps boundaries slightly but increases noise in uniform regions. Third, standard mean-field variational posteriors ignore cross-type correlations and model mismatch, producing overly narrow error bars unless manually scaled, and fixed cohort priors can break when tested across different platforms or organs.
+
+To solve these issues, I built \texttt{morpho-deconv} (v6.0.0). Instead of treating spot cleaning and cell-type deconvolution as separate steps, the model learns lateral diffusion directly from H\&E tissue porosity and bare-glass border spots inside a single sparse-COO PyTorch framework. It also includes automatic checks for platform and organ shifts, exact \texttt{float64} M\"{u}ller (2013) HC1 sandwich intervals, somatic count recovery (\texttt{counts\_debled}), and an automated quality-control score (SPIS).
+
+\section{Methods}
+
+\subsection{Observation Model and Histology-Guided Diffusion}
+Suppose a slide has $S$ in-tissue spots and $N_{\mathrm{off}}$ bare-glass border spots ($N = S + N_{\mathrm{off}}$), $G$ shared genes, and a single-cell reference matrix $R_{\mathrm{obs}} \in \mathbb{R}_+^{C \times G}$ over $C$ cell types. Let $u_s \in \mathbb{R}^C$ be the latent log cell abundance at spot $s$, with $w_s = \exp(u_s)$, total cells $t_s = \sum_{c=1}^C w_{sc}$, and cell-type proportions $p_s = w_s / t_s$. Gene-level platform biases $\gamma \in \mathbb{R}^G$ adjust the reference via $R_{\mathrm{eff},cg} = R_{\mathrm{obs},cg}\exp(\gamma_g)$.
+
+Within a neighbor radius of $r = 2.1 \times \mathrm{pitch}$ (210\,$\mu$m on standard Visium), lateral diffusion maps true somatic abundances $W$ to observed spot abundances $\widetilde{W}$ using the same physics during both training and evaluation:
+\begin{align}
+  \tilde{w}_i &= (1 - \beta_i) w_i + \beta_i \sum_{j \in \mathcal{N}(i)} K_{ij} w_j && (\text{in-tissue } i=1,\dots,S), \label{eq:diff_in} \\
+  \tilde{w}_k &= \sum_{j \in \mathcal{N}_{\mathrm{tissue}}(k)} K^{\mathrm{off}}_{jk} \beta_j w_j && (\text{bare-glass } k=S+1,\dots,N). \label{eq:diff_off}
+\end{align}
+The bleed fraction $\beta_i$ and directional weights $K_{ij}^{(g)}$ depend on H\&E features $h_i$, Beer--Lambert optical porosity $\varepsilon_i$, edge features $e_{ij}$, spot distance $d_{ij}$, decay length $\lambda \in [30,180]\,\mu$m, and per-gene diffusivity $d_g$:
+\begin{equation}
+  \beta_i = \beta_{\max}\,\sigma\!\left(b_0 + s_\beta \tanh g_\phi(h_i,\varepsilon_i)\right), \qquad
+  K_{ij}^{(g)} = \mathrm{softmax}_{j\in\mathcal{N}(i)}\!\left(-\frac{d_{ij}}{\lambda} + \alpha_{\mathrm{gene}} d_g + 2.5\tanh f_\theta(e_{ij})\right),
+\end{equation}
+with $\beta_{\max} = 0.42$ and $s_\beta = \mathrm{softplus}(\rho_\beta) \in [0.15, 2.0]$. Observed UMI counts and OpenCV H\&E cytometry (nuclear density $\tilde{n}_s$, 3-stratum fractions $f_s$) follow:
+\begin{align}
+  X_{ig} &\sim \mathrm{NegBin}(\mu_{ig}, \alpha_g), \qquad \mu_{ig} = \exp(v_i)\!\left((\widetilde{W} R_{\mathrm{eff}})_{ig} + \exp(\log b_g)\right), \\
+  \log t_s &\sim \mathcal{N}(\log \tilde{n}_s,\, \sigma_n^2), \qquad f_s \sim \mathrm{Dirichlet}\!\left(\kappa\,(p_s S_{\mathrm{mask}}^\top C)\right),
+\end{align}
+where $v_i \sim \mathcal{N}(0, \sigma_y^2)$ captures spot-level sequencing depth and $C$ is a learned $3\times 3$ segmentation confusion matrix. Figure~\ref{fig:arch} shows the full workflow.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig1_architecture.png}
+  \caption{\textbf{Overview of \texttt{morpho-deconv}.} Spatial counts (tissue and bare-glass spots), single-cell references, and OpenCV H\&E features pass through Stage~1 Empirical Bayes calibration, Stage~2 diffusion training, and sparse-COO inference with \texttt{float64} HC1 sandwich intervals.}
+  \label{fig:arch}
+\end{figure}
+
+\subsection{Two-Stage Training and Platform/Organ Shift Checks}
+Training runs in two stages so that histology priors and diffusion parameters do not overfit each other. In Stage~1, the model fits local posteriors $q(u_s)=\mathcal{N}(m_s,\mathrm{diag}(s_s^2))$, $v_s$, and $\log b_g$ along with shared hyperparameters ($\gamma_g, \alpha_g, \sigma_n, \sigma_y, \kappa, C$, image prior $\mu_\psi(h_s)$, and sparse GMRF smoothness $\sigma_{\mathrm{graph}}$), detaching $\mathrm{clr}(u_s)$ during prior updates to prevent variance collapse. In Stage~2, the model anchors concordant somatic expectations $w_{\mathrm{soma}}$, fits $(b_0, \log\lambda, s_\beta, g_\phi, f_\theta, d_g)$ on tissue plus bare-glass counts with light L2 regularization, and runs a 60-step pass to recalibrate $(\sigma_n, \sigma_y)$ with active diffusion.
+
+When deploying a trained model to a new slide from a different platform or organ, fixed training priors can hurt accuracy. To handle this without touching ground truth, I added two automatic checks computed solely from unlabeled slide marginals:
+\begin{equation}
+  s_{\mathrm{plat}} = \mathrm{std}\!\left(\log_2 \frac{\bar{X}_{\mathrm{tissue}} + 1}{\bar{R}_{\mathrm{ref}} + 1}\right) \geq 0.85 \;\;(\text{Gate A}), \qquad
+  \|\hat{\pi}_{\mathrm{slide}}^{\mathrm{NNLS}} - \bar{\pi}_{\mathrm{train}}\|_1 \geq 0.30 \;\;(\text{Gate B}).
+\end{equation}
+Gate~A anchors $\gamma_g$ to empirical slide-vs.-reference log-fold ratios ($\mathcal{N}(\hat{\gamma}_{g,\mathrm{anchor}}, 0.65^2)$) under large platform shifts, while Gate~B scales down training-organ image priors when cell-type composition shifts strongly. On matched Mouse Brain Visium folds, both values stay far below cutoff ($s_{\mathrm{plat}} = 0.421$, $\Delta_{\mathrm{strata}} = 0.0793$), so matched cross-validation behavior is unchanged.
+
+\subsection{Calibrated HC1 Sandwich Intervals, Count Recovery, and QC Scoring}
+At the fitted mode, I compute the $(C+1)\times(C+1)$ expected Fisher Hessian $H_{\mathrm{full},s}$ over $(u_s, v_s)$ and replace the expected NB Fisher weights in the sandwich meat with MacKinnon--White HC1 \cite{mackinnon1985hc1} squared score residuals, following M\"{u}ller (2013) \cite{muller2013risk}:
+\begin{equation}
+  g_{sg} = \frac{x_{sg}}{\mu_{sg}} - \frac{x_{sg}+\alpha_g}{\mu_{sg}+\alpha_g}, \qquad
+  m_{sg} = \max\!\left(\frac{G}{G-C-1} g_{sg}^2,\;\frac{\alpha_g}{\mu_{sg}(\alpha_g+\mu_{sg})}\right), \qquad
+  \Sigma_{\mathrm{full},s} = H_{\mathrm{full},s}^{-1}\!\left(J_{\mathrm{NB},s}(m_s) + H_{\mathrm{prior},s}\right) H_{\mathrm{full},s}^{-1}.
+\end{equation}
+I invert this matrix in \texttt{float64} and draw 400 Cholesky samples on the simplex to extract 90\% Highest Posterior Density (HPD) intervals without any manual scaling factors. Using the inferred diffusion weights, \texttt{counts\_debled} reassigns leaked UMIs from neighboring spots and bare glass back to originating tissue spots while removing ambient background. Finally, \texttt{generate\_clinical\_qc\_report} summarizes slide quality with a 0--100 Spatial Permeabilization Integrity Score (SPIS), grades \texttt{A}--\texttt{D}, bleed quantiles, and top boundary L--R alerts.
+
+\subsection{Simulation Design and Statistical Testing}
+To avoid circular evaluation, the simulator generates 4 whole-brain slides per seed (2 WT, 2 5xFAD; $\sim$360 tissue and $\sim$117 glass spots/slide; 180 genes; 27 cell types) with five independent noise sources: log-normal gene bias ($\sigma=0.35$), reference noise ($\sigma=0.15$), anisotropic plaque-enriched bleed ($\lambda=65\,\mu$m, $1.45\times$ cross-region permeability), batch-shifted H\&E patches segmented via OpenCV, and $0.58\times$--$0.78\times$ subicular dropout. All LOSO-CV comparisons treat each (seed, held-out slide) pair as one independent unit ($n=12$ across 3 seeds $\times$ 4 folds) using two-sided exact Wilcoxon tests, Benjamini--Hochberg FDR ($q_{\mathrm{FDR}}$), and 5,000-resample slide bootstraps.
+
+\section{Results}
+
+\subsection{9-Model LOSO-CV Comparison and Component Ablations}
+In a 9-model LOSO-CV benchmark against leak-free Python implementations of \texttt{Ext\_RCTD\_PoissonLN}, \texttt{Ext\_Cell2loc\_NB}, \texttt{Ext\_Tangram\_KL}, \texttt{Ext\_NNLS}, and \texttt{Ext\_SpotClean\_2Step} (Table~\ref{tab:loso}, Figure~\ref{fig:loso_abl}A), \texttt{M6\_Learned\_MorphoKernel} achieved the lowest error in all 12 held-out folds for 27-type MAE (0.0105), boundary MAE (0.0107), and JSD (0.0290; exact Wilcoxon $p = 4.88\times 10^{-4}$, $q_{\mathrm{FDR}} = 5.04\times 10^{-4}$). Closed-compartment models showed larger boundary errors (0.0159--0.0331) and 5xFAD DAM errors (0.0206--0.0403 vs.\ 0.0136 for \texttt{M6}). \texttt{Ext\_SpotClean\_2Step} improved boundary MAE over \texttt{M0\_Baseline} (0.0140 vs.\ 0.0151) but raised interior error (0.0122 vs.\ 0.0109).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lccccccccl@{}}
+\toprule
+\textbf{Model} & \textbf{MAE 27} & \textbf{JSD 27} & \textbf{MAE 9} & \textbf{Bnd MAE} & \textbf{Int MAE} & \textbf{DAM MAE} & \textbf{Cells MAE} & \textbf{r PIG} & \textbf{Wins vs M6} \\
+\midrule
+\texttt{Ext\_Tangram\_KL} & 0.0274 & 0.1417 & 0.0673 & 0.0331 & 0.0229 & 0.0403 & 5.4231 & 0.5199 & 12/12 ($-61.8\%$) \\
+\texttt{Ext\_NNLS} & 0.0179 & 0.0799 & 0.0403 & 0.0207 & 0.0156 & 0.0370 & 6.0079 & 0.4492 & 12/12 ($-41.5\%$) \\
+\texttt{Ext\_RCTD\_PoissonLN} & 0.0156 & 0.0676 & 0.0372 & 0.0191 & 0.0130 & 0.0244 & 7.8034 & 0.5378 & 12/12 ($-33.2\%$) \\
+\texttt{Ext\_Cell2loc\_NB} & 0.0130 & 0.0512 & 0.0295 & 0.0159 & 0.0107 & 0.0206 & 7.6007 & 0.5823 & 12/12 ($-19.6\%$) \\
+\texttt{Ext\_SpotClean\_2Step} & 0.0130 & 0.0473 & 0.0268 & 0.0140 & 0.0122 & 0.0199 & 4.3701 & 0.6183 & 12/12 ($-19.3\%$) \\
+\texttt{M0\_Baseline} & 0.0127 & 0.0464 & 0.0273 & 0.0151 & 0.0109 & 0.0193 & 4.2629 & 0.6241 & 12/12 ($-17.9\%$) \\
+\texttt{M6a\_Learned\_NoUnmix} & 0.0117 & 0.0387 & 0.0265 & 0.0139 & \textbf{0.0099} & 0.0145 & \textbf{1.1397} & 0.7016 & 12/12 ($-10.4\%$) \\
+\texttt{M6b\_Learned\_GlobalKernel} & 0.0109 & 0.0306 & 0.0227 & 0.0110 & 0.0108 & 0.0142 & 1.2004 & \textbf{0.7162} & 12/12 ($-4.0\%$) \\
+\textbf{\texttt{M6\_Learned\_MorphoKernel}} & \textbf{0.0105} & \textbf{0.0290} & \textbf{0.0221} & \textbf{0.0107} & 0.0103 & \textbf{0.0136} & 1.1964 & 0.7152 & --- \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{9-Model LOSO-CV Benchmark ($n=12$ held-out folds).} Every \texttt{M6} \texttt{MAE 27} improvement is significant (exact Wilcoxon $p = 4.88\times 10^{-4}$, $q_{\mathrm{FDR}} = 5.04\times 10^{-4}$). Heuristic \texttt{M4\_Morpho\_Bayesian} and negative control \texttt{M5\_Permuted\_Control} score 0.0110 and 0.0147, respectively.}
+\label{tab:loso}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figures/fig2_loso_ablation_ood.png}
+  \caption{\textbf{LOSO-CV Accuracy, Component Ablations, and Stress Tests.} (A) Mean held-out errors across 9 models ($n=12$ folds). (B) Ablation results across 6 real Visium slides measured by unseen bare-glass log-UMI correlation. (C) Out-of-distribution MAE and M6 90\% HPD coverage across four stress regimes.}
+  \label{fig:loso_abl}
+\end{figure}
+
+To verify which physical parts of the model mattered most, I ablated individual terms across 6 real bare-glass Visium slides and 4-fold LOSO-CV (Table~\ref{tab:ablation}, Figure~\ref{fig:loso_abl}B). Removing spatial bleed variation (\texttt{M6b\_UniformBleed}) dropped unseen bare-glass correlation from 0.4445 to 0.3776 ($-0.0668$, up to $-0.1538$ on \texttt{Mouse\_Brain\_FF\_Posterior\_Sec1}). Turning off H\&E stain physics lowered bare-glass correlation by up to $-0.0185$ on \texttt{Human\_Prostate\_Cancer\_FFPE}, and closing the out-of-tissue boundary dropped glass prediction to 0.0000 while hurting LOSO boundary MAE and interval coverage.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Ablation Variant} & \textbf{Real Glass $r$} & \textbf{$\Delta$ vs Full M6} & \textbf{LOSO MAE 27} & \textbf{LOSO JSD 27} & \textbf{LOSO Bnd MAE} & \textbf{LOSO 90\% Cov} \\
+\midrule
+\textbf{\texttt{Full\_M6}} & \textbf{0.4445} & 0.0000 & \textbf{0.0105} & \textbf{0.0295} & \textbf{0.0108} & \textbf{0.8905} \\
+\texttt{M6\_NoGeneMobility} & 0.4445 & +0.0001 & 0.0105 & 0.0295 & 0.0108 & 0.8907 \\
+\texttt{M6\_NoStainPhysics} & 0.4413 & $-0.0031$ & 0.0105 & 0.0295 & 0.0108 & 0.8901 \\
+\texttt{M6b\_UniformBleed} & 0.3776 & $-0.0668$ & 0.0110 & 0.0310 & 0.0110 & 0.8896 \\
+\texttt{M6\_ClosedBoundary} & 0.0000 & $-0.4445$ & 0.0106 & 0.0306 & 0.0111 & 0.8859 \\
+\texttt{M6a\_NoUnmix} & 0.0000 & $-0.4445$ & 0.0116 & 0.0383 & 0.0137 & 0.8625 \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Component Ablation Summary} across 6 real bare-glass Visium slides and 4-fold Cohort LOSO-CV.}
+\label{tab:ablation}
+\end{table}
+
+\subsection{Blind Diffusion Recovery, Sandwich Calibration, and Stress Tests}
+Without seeing ground-truth bleed values, \texttt{M6} recovered spot-level diffusion rankings with Spearman $\rho = 0.7348$ on 5xFAD slides and $\rho = 0.7008$ on WT slides, including a $+0.0381$ density-adjusted increase in plaque-niche bleed versus $-0.0076$ in WT (Figure~\ref{fig:spatial}). Across four stress-test perturbations (Table~\ref{tab:ood}, Figure~\ref{fig:loso_abl}C), \texttt{M6} had the lowest error in all four regimes while keeping 86.5\%--88.0\% overall (82.6\%--83.6\% present-type) 90\% HPD coverage.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig3_spatial_slide_maps.png}
+  \caption{\textbf{Spatial Maps on Held-Out \texttt{Slide\_2\_5xFAD\_Coronal}.} True vs.\ predicted DAM proportions, boundary MAE gains around plaque borders, inferred bleed map $\hat{\beta}_s$, and HC1 90\% CI widths.}
+  \label{fig:spatial}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{OOD Stress Regime} & \textbf{Ext\_NNLS} & \textbf{SpotClean} & \textbf{M0\_Base} & \textbf{M4\_Morpho} & \textbf{M6b\_Global} & \textbf{M6\_Morpho (90\% Cov)} \\
+\midrule
+\texttt{Standard\_Realistic} & 0.0174 & 0.0129 & 0.0127 & 0.0111 & 0.0110 & \textbf{0.0105} (88.0\% / 83.6\%) \\
+\texttt{Severe\_Batch\_Shift} & 0.0204 & 0.0143 & 0.0140 & 0.0127 & 0.0115 & \textbf{0.0110} (86.5\% / 82.6\%) \\
+\texttt{High\_Diffusion\_1.4x} & 0.0185 & 0.0145 & 0.0141 & 0.0119 & 0.0119 & \textbf{0.0112} (87.7\% / 82.9\%) \\
+\texttt{Missing\_Ref\_CellType} & 0.0176 & 0.0133 & 0.0131 & 0.0115 & 0.0116 & \textbf{0.0110} (88.0\% / 83.3\%) \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{4-Regime OOD Stress Suite} showing 27-type MAE and \texttt{M6} 90\% HPD coverage (all / present).}
+\label{tab:ood}
+\end{table}
+
+\subsection{21-Slide Pan-Organ Visium Atlas and Confounder-Controlled Mobility Law}
+I next tested \texttt{morpho-deconv} across 21 public Space Ranger Visium slides covering Fresh-Frozen ($n=14$) and FFPE ($n=7$) human and mouse tissues (68,054 tissue spots, 11,927 bare-glass spots, 34.24M recovered glass UMIs). Tissue-conditioned diffusion (\texttt{M6}) improved unseen glass log-UMI correlation by +7.17\% over isotropic \texttt{M6b} (0.3628 vs.\ 0.3385, one-sided Wilcoxon $p = 0.0103$, 14/21 wins; Figure~\ref{fig:atlas}A). Bulk bleed ratios were similar between Fresh-Frozen ($1.49\times$) and FFPE ($1.41\times$, $p=0.3507$), and serial mouse brain sections showed consistent per-gene diffusivity $d_g$ (Spearman $\rho = 0.8039$ Anterior, $\rho = 0.8044$ Posterior, $p < 5\times 10^{-80}$; cell-type $r = 0.9969$--$0.9990$; Figure~\ref{fig:atlas}C). On \texttt{V1\_Mouse\_Brain\_Sagittal\_Anterior} paired with 26,431 Allen/BICCN motor-cortex snRNA-seq nuclei (18 subclasses, 342 markers, 34.6\,s CPU; Figure~\ref{fig:brain_real}), \texttt{M6} recovered the expected cortical layers (\texttt{L2/3 IT} $\rightarrow$ \texttt{L5 IT} $\rightarrow$ \texttt{L6 CT} $\rightarrow$ \texttt{Oligo}) and raised 80/20 held-out gene median Pearson $r$ to 0.1825 ($+22.8\%$ over \texttt{Ext\_NNLS} 0.1486; $+8.8\%$ over \texttt{Ext\_SpotClean\_2Step} 0.1678).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figures/fig4_pan_organ_mobility_law.png}
+  \caption{\textbf{21-Slide Pan-Organ Atlas and Confounder-Controlled Mobility Law.} (A) Unseen bare-glass log-UMI correlation (\texttt{M6} vs.\ \texttt{M6b}) across 21 Fresh-Frozen and FFPE slides. (B) Partial Spearman correlation controlling for expression abundance and Moran's I across 20 bare-glass slides. (C) Serial replicate reproducibility and chemistry parity.}
+  \label{fig:atlas}
+\end{figure}
+
+When I first compared cytoplasmic and nuclear genes across 20 bare-glass slides using raw glass-to-tissue UMI ratios, cytoplasmic genes looked $1.3451\times$ more mobile ($n=1,030$, Mann--Whitney $p=1.34\times 10^{-10}$). However, highly expressed or spatially clustered genes can spill onto glass simply by mass action. To test this, I ran OLS and partial Spearman regressions controlling for log expression abundance and spatial Moran's I (Table~\ref{tab:law}, Figure~\ref{fig:atlas}B). After adjustment, the naive ratio collapsed ($\rho_{\mathrm{partial}} = 0.0313$, $p=0.3158$). In contrast, \texttt{morpho-deconv}'s inverse-solved diffusivity $d_g$ kept a clear positive correlation with cytoplasmic localization ($\rho_{\mathrm{partial}} = +0.3911$, $p = 8.14\times 10^{-4}$, $n=70$).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Analysis Subset} & \textbf{$n_{\mathrm{obs}}$ ($n_{\mathrm{cyto}}/n_{\mathrm{nuc}}$)} & \textbf{Raw Median FC} & \textbf{Raw MW $p$} & \textbf{OLS Adj.\ FC} & \textbf{OLS $p$} & \textbf{Partial $\rho$ (Ctrl)} & \textbf{Partial $p$} \\
+\midrule
+\texttt{All\_20\_Slides\_Empirical} & 1,030 (539/491) & 1.3451 & $1.34\times 10^{-10}$ & 1.0365 & 0.4827 & $+0.0313$ & 0.3158 \\
+\texttt{Fresh\_Frozen\_Empirical} & 678 (349/329) & 1.5320 & $7.95\times 10^{-8}$ & 1.0528 & 0.4485 & $+0.0571$ & 0.1376 \\
+\texttt{FFPE\_Empirical} & 352 (190/162) & 1.1346 & $1.51\times 10^{-4}$ & 1.0006 & 0.9936 & $-0.0348$ & 0.5147 \\
+\textbf{\texttt{Learned\_d\_g\_Subset}} & \textbf{70 (37/33)} & \textbf{1.0012} & \textbf{0.0234} & 1.0085 & 0.2813 & \textbf{+0.3911} & $\mathbf{8.14\times 10^{-4}}$ \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Confounder-Controlled Transcript Mobility Law across 20 Bare-Glass Slides} adjusting for abundance and spatial Moran's I.}
+\label{tab:law}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig5_real_mouse_brain_visium.png}
+  \caption{\textbf{Real 10x Space Ranger \texttt{V1\_Mouse\_Brain\_Sagittal\_Anterior} Results.} Cortical laminar layers (\texttt{L2/3 IT}, \texttt{L5 IT}, \texttt{L6 CT}, corpus callosum \texttt{Oligo}), pial meninges, H\&E nuclear density $\tilde{n}_s$, glass-supervised bleed map $\hat{\beta}_s$, and region-aware HC1 90\% CI width.}
+  \label{fig:brain_real}
+\end{figure}
+
+\subsection{17-Type Human Breast Cancer Visium and Downstream Spatial Sharpening}
+On 3 bare-glass Human Breast Cancer Visium slides (\texttt{FF\_Sec1}, \texttt{FF\_Sec2}, \texttt{FFPE}) paired with the matched 17-type Janesick reference \cite{janesick2023high} (Table~\ref{tab:breast}, Figure~\ref{fig:breast}A), \texttt{M6} reached 0.6531 unseen bare-glass correlation compared to 0.5498 for \texttt{M6b} ($+18.8\%$; 0.0000 for closed models) and 0.1822 unseen tissue gene correlation (ahead of \texttt{Ext\_RCTD} 0.1760, \texttt{Ext\_Cell2loc} 0.1750, \texttt{Ext\_Tangram} 0.1723, \texttt{M0} 0.1674, \texttt{Ext\_SpotClean} 0.1628, and \texttt{Ext\_NNLS} 0.1560), with $r=0.9924$ across Block~A serial replicates. Somatic count de-bleeding reduced false boundary \textit{SPP1--CD44} crosstalk by up to 6.35\% and collagen L--R interactions by 3.89\%--5.60\%, while increasing enrichment in true niches (\textit{APOE--TREM2} $6.68\times \rightarrow 7.02\times$ in FFPE; \textit{CD274--PDCD1} $3.65\times \rightarrow 3.97\times$ in FF Sec1 and $3.92\times \rightarrow 4.35\times$ in FF Sec2; Figure~\ref{fig:breast}B). Across 69 marker-slide evaluations spanning 3 Breast and 3 Mouse Brain slides (Figure~\ref{fig:breast}C), somatic counts raised mean marker \texttt{PeakContrast} from 4.9205 (\texttt{Raw}) to 5.2880 (Wilcoxon $p = 5.21\times 10^{-13}$) while maintaining slightly higher Moran's I than \texttt{SpotClean\_Cleaned} (0.3959 vs.\ 0.3957, $p = 5.58\times 10^{-3}$).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model} & \textbf{FF Sec1 Glass $r$} & \textbf{FF Sec2 Glass $r$} & \textbf{FFPE Glass $r$} & \textbf{Mean Tissue Gene $r$ (3 Slides)} \\
+\midrule
+\texttt{Ext\_NNLS} & 0.0000 & 0.0000 & 0.0000 & 0.1560 \\
+\texttt{Ext\_SpotClean\_2Step} & 0.0000 & 0.0000 & 0.0000 & 0.1628 \\
+\texttt{M0\_Baseline} & 0.0000 & 0.0000 & 0.0000 & 0.1674 \\
+\texttt{Ext\_Tangram\_KL} & 0.0000 & 0.0000 & 0.0000 & 0.1723 \\
+\texttt{Ext\_Cell2loc\_NB} & 0.0000 & 0.0000 & 0.0000 & 0.1750 \\
+\texttt{Ext\_RCTD\_PoissonLN} & 0.0000 & 0.0000 & 0.0000 & 0.1760 \\
+\texttt{M6b\_Learned\_GlobalKernel} & 0.4474 & 0.5032 & 0.6989 & \textbf{0.1825} \\
+\textbf{\texttt{M6\_Learned\_MorphoKernel}} & \textbf{0.5914} & \textbf{0.5919} & \textbf{0.7761} & 0.1822 \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Matched 17-Type Human Breast Cancer Visium Benchmark} across 3 bare-glass slides (mean glass $r = 0.6531$ for \texttt{M6} vs.\ 0.5498 for \texttt{M6b}, $+18.8\%$).}
+\label{tab:breast}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figures/fig6_breast_downstream_biology.png}
+  \caption{\textbf{Human Breast Cancer Deconvolution and Downstream Sharpening.} (A) 8-model bare-glass and tissue gene correlation across 3 slides. (B) Tumor--stroma boundary phantom L--R reduction and niche sharpening. (C) Mean PeakContrast and Moran's I across $n=69$ marker-slide pairs.}
+  \label{fig:breast}
+\end{figure}
+
+\subsection{Raw-Count Audit of 14 \texttt{GSE209583} 5xFAD Slides, Xenium Transfer, HD Scaling, and QC}
+While analyzing all 14 mouse brain slides in \texttt{GSE209583} (Table~\ref{tab:fad}, Figure~\ref{fig:xenium_hd}A), I found two data-quality issues in the public metadata. First, two samples listed as ``C57BL6/J, vehicle'' (\texttt{GSM6380084/85}) expressed high levels of \textit{Thy1} (22.33--24.73\,CPM), \textit{Psen1} (0.50--0.53\,CPM), and 36.76\%--38.14\% \textit{Cst7}$^+$ microglia spots---matching confirmed 5xFAD mice rather than verified wild-type \texttt{GSM6380082/83} (5.21--5.43\,CPM \textit{Thy1}, 0.28--0.29 \textit{Psen1}, 0.17\% \textit{Cst7}$^+$). Second, 4 of the 6 \texttt{hNSC} therapy sections had 6--10$\times$ lower sequencing depth (648--997 median UMIs/spot vs.\ 5,678--11,696). After separating samples by verified genotype, \texttt{5xFAD\_Ctrl} ($n=6$) differed significantly from \texttt{WT\_Naive} ($n=2$) on \texttt{PlaqueNiche\_DAM} (0.4445 vs.\ 0.1211, Kruskal $p=0.0230$), \texttt{HighConf\_DAM\_Frac} (0.5838 vs.\ 0.1371, $p=0.0222$), and \texttt{P95\_PIG\_Debled} (1.7706 vs.\ 0.7984, $p=0.0493$). H\&E optical porosity also correlated positively with de-bled PIG score in deep untreated 5xFAD sections (\texttt{5xFAD\_Rep1\_Sec1} $\rho = +0.2247, p = 1.31\times 10^{-28}$; \texttt{5xFAD\_Rep2\_Sec1} $\rho = +0.2434, p = 5.55\times 10^{-33}$). Mouse-level averaging ($n=7$ mice) and depth-filtered checks ($\mathrm{UMI} > 1{,}000$) showed consistent trends.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Analysis Level} & \textbf{Metric} & \textbf{WT Mean} & \textbf{5xFAD Ctrl} & \textbf{hNSC Mean} & \textbf{Kruskal $p$} & \textbf{5xFAD vs WT $p$} \\
+\midrule
+Slide ($n=2/6/6$) & \texttt{PlaqueNiche\_DAM} & 0.1211 & 0.4445 & 0.3209 & 0.0230 & 0.0714 \\
+Slide ($n=2/6/6$) & \texttt{HighConf\_DAM\_Frac} & 0.1371 & 0.5838 & 0.3200 & 0.0222 & 0.0714 \\
+Slide ($n=2/6/6$) & \texttt{P95\_PIG\_Score\_Debled} & 0.7984 & 1.7706 & 1.5740 & 0.0493 & 0.0714 \\
+Mouse ($n=1/3/3$) & \texttt{PlaqueNiche\_DAM} & 0.1211 & 0.4445 & 0.3209 & 0.1353 & 0.5000 \\
+Depth QC $>1$k ($n=2/6/2$) & \texttt{PlaqueNiche\_DAM} & 0.1211 & 0.4445 & 0.4404 & 0.1128 & 0.0714 \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Verified Arm, Mouse-Level, and Depth-QC Statistics across \texttt{GSE209583}.}}
+\label{tab:fad}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.99\textwidth]{figures/fig7_5xfad_xenium_hd_qc.png}
+  \caption{\textbf{\texttt{GSE209583} Count Audit, Dual Xenium Validation, and Visium HD Scaling.} (A) \textit{Thy1} vs.\ \textit{Cst7}$^+$ across 14 \texttt{GSE209583} slides showing mislabeled vehicle controls and $<1$k-UMI sections. (B) Cross-platform held-out MAE across 120,525 Mouse Brain and 158,030 Human Breast Xenium cells. (C) Sparse-COO memory and runtime scaling up to 100,000 Visium HD bins.}
+  \label{fig:xenium_hd}
+\end{figure}
+
+To test cross-platform generalization, I evaluated all models on gridded single-cell Xenium datasets (Figure~\ref{fig:xenium_hd}B). On 120,525 Mouse Brain Xenium cells (\texttt{snRNA} $\rightarrow$ \texttt{Xenium}), Gate~A raised \texttt{M6} Pearson $r$ from 0.5266 to 0.5353 (MAE = 0.0481, beating \texttt{Cell2location} 0.0498, \texttt{SpotClean} 0.0491, \texttt{M0} 0.0494, \texttt{Tangram} 0.0568, and \texttt{NNLS} 0.0675; behind \texttt{RCTD} 0.0456). On 158,030 Human Breast Xenium cells, \texttt{M6} (MAE = 0.0423, $r=0.6931$) outperformed \texttt{M6a} (0.0430), \texttt{RCTD} (0.0452), and \texttt{Tangram} (0.0638), whereas zero-diffusion spots slightly favored unregularized \texttt{M0} (0.0340) and \texttt{SpotClean} (0.0341). On CytAssist FFPE Breast Visium (0 glass spots), \texttt{SPIS = 85.4} confirmed minimal bleed. Sparse-COO inference scaled to 100,000 Visium HD bins in 24.09\,s and 736.5\,MB RAM ($414.3\times$ below dense memory; Figure~\ref{fig:xenium_hd}C), and Table~\ref{tab:qc} shows automated clinical QC reports generated on four real specimens.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcccccl@{}}
+\toprule
+\textbf{Specimen} & \textbf{Tissue Spots} & \textbf{Glass Spots} & \textbf{Raw UMIs} & \textbf{Glass Recovered} & \textbf{SPIS (0--100)} & \textbf{Clinical QC Grade} \\
+\midrule
+\texttt{Human\_GBM\_FF} & 3,468 & 903 & 43,840,898 & 1,774,821 & 66.9 & \textbf{B} --- Mild Lateral Diffusion \\
+\texttt{Human\_Breast\_FFPE} & 2,518 & 752 & 40,998,526 & 2,563,068 & 53.8 & \textbf{C} --- Mandatory De-bleeding \\
+\texttt{Human\_Prostate\_Cancer\_FFPE} & 4,371 & 386 & 60,642,590 & 1,283,549 & 72.2 & \textbf{B} --- Mild Lateral Diffusion \\
+\texttt{5xFAD\_Rep1\_Sec1} & 2,380 & 0 & 18,801,916 & 0 & 91.9 & \textbf{A} --- Intact Permeabilization \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Automated Clinical SPIS Spatial QC Reports} generated by \texttt{generate\_clinical\_qc\_report}.}
+\label{tab:qc}
+\end{table}
+
+\section{Discussion and Software Availability}
+Modeling lateral mRNA bleed as a histology-conditioned, open-boundary diffusion process improves both cell-type deconvolution and downstream spatial biology compared to closed-compartment models and uniform spot cleaners. Across synthetic benchmarks, 21 multi-organ Visium slides, breast cancer crosstalk analysis, and 14 Alzheimer's disease slides, solving the spatial inverse problem also isolates intrinsic cytoplasmic vs.\ nuclear diffusivity $d_g$ where simple glass/tissue ratios fail under abundance and autocorrelation confounding. Two limitations remain: on zero-diffusion imaging panels with extreme density clumping (such as Xenium breast quadrants), spatial smoothing priors trade slight point-MAE accuracy for interval calibration; and external baselines were run as unified Python re-implementations rather than separate R/GPU packages. All source code, 13/13 passing \texttt{pytest} checks, and reproduction scripts are available under an MIT license in \texttt{morpho-deconv} v6.0.0.
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+\end{document}

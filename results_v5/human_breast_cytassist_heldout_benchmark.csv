@@ -1,0 +1,10 @@
+Slide,Model,n_holdout_genes,Mean_Gene_Pearson_r,Unseen_Glass_LogUMI_Pearson_r
+CytAssist_FFPE_Human_Breast_Cancer,Ext_NNLS,62,0.21491233366940884,0.0
+CytAssist_FFPE_Human_Breast_Cancer,Ext_SpotClean_2Step,62,0.2521706871927118,0.0
+CytAssist_FFPE_Human_Breast_Cancer,M0_Baseline,62,0.2569311552811096,0.0
+CytAssist_FFPE_Human_Breast_Cancer,Ext_Tangram_KL,62,0.3106805261274944,0.0
+CytAssist_FFPE_Human_Breast_Cancer,Ext_RCTD_PoissonLN,62,0.2719149271261415,0.0
+CytAssist_FFPE_Human_Breast_Cancer,Ext_Cell2loc_NB,62,0.2636526122986348,0.0
+CytAssist_FFPE_Human_Breast_Cancer,M6a_Learned_NoUnmix,62,0.261501298630298,0.0
+CytAssist_FFPE_Human_Breast_Cancer,M6b_Learned_GlobalKernel,62,0.26199571800032195,0.0
+CytAssist_FFPE_Human_Breast_Cancer,M6_Learned_MorphoKernel,62,0.26195810747089654,0.0

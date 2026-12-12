@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "morpho-deconv"
-version = "3.1.0"
-description = "Spatial transcriptomics deconvolution with histology-conditioned lateral mRNA diffusion"
+version = "6.0.0"
+description = "Porous-media Bayesian spatial transcriptomics deconvolution and somatic mRNA debleeding"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

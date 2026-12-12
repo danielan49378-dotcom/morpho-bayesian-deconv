@@ -1,0 +1,55 @@
+{
+  "slide_id": "5xFAD_Rep1_Sec1",
+  "genotype": "5xFAD_Alzheimer",
+  "n_tissue_spots": 2380,
+  "n_glass_spots": 0,
+  "raw_tissue_umis": 18801916.0,
+  "glass_umis_recovered": 0.0,
+  "ambient_umis_removed": 0.0,
+  "SPIS_score": 91.90145782711474,
+  "QC_grade": "A (Intact Permeabilization)",
+  "recommended_action": "PASS \u2014 Tissue permeabilization intact; standard downstream deconvolution safe.",
+  "lambda_um": 70.0029296875,
+  "beta_median": 0.021713880822062492,
+  "beta_p95": 0.024880875926464797,
+  "high_bleed_spot_pct": 0.0,
+  "porosity_mean": 0.7238575313522034,
+  "porosity_iqr": 0.04894466698169708,
+  "top_phantom_lr_alerts": [
+    {
+      "ligand": "Sst",
+      "receptor": "Sstr2",
+      "category": "Regional_Neuropeptide",
+      "phantom_reduction_pct": 1.5332282332641878,
+      "plaque_or_niche_fold_debled": 0.8681080243622864
+    },
+    {
+      "ligand": "C3",
+      "receptor": "Itgam",
+      "category": "AD_Plaque_NeuroImmune",
+      "phantom_reduction_pct": 0.678972189316347,
+      "plaque_or_niche_fold_debled": 14.97134706822424
+    },
+    {
+      "ligand": "Spp1",
+      "receptor": "Itgav",
+      "category": "AD_Plaque_NeuroImmune",
+      "phantom_reduction_pct": 0.6647218718687881,
+      "plaque_or_niche_fold_debled": 2.423825179898212
+    },
+    {
+      "ligand": "Igf2",
+      "receptor": "Igf1r",
+      "category": "Boundary_Meningeal_Cortex",
+      "phantom_reduction_pct": 0.6237414102552566,
+      "plaque_or_niche_fold_debled": 1.1625845132407222
+    },
+    {
+      "ligand": "Mgp",
+      "receptor": "Bmpr2",
+      "category": "Boundary_Meningeal_Cortex",
+      "phantom_reduction_pct": 0.5101342417595586,
+      "plaque_or_niche_fold_debled": 0.878311055259252
+    }
+  ]
+}

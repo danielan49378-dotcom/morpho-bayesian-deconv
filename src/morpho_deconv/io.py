@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from pathlib import Path
 import warnings
@@ -11,7 +12,7 @@ import h5py
 import numpy as np
 import pandas as pd
 from PIL import Image
-from scipy import sparse, spatial
+from scipy import io as sp_io, sparse, spatial
 
 from morpho_deconv.types import SpatialSlide, build_stratum_mask
 from morpho_deconv.vision import OpenCVVisionExtractor
@@ -29,6 +30,24 @@ def _read_10x_h5(h5_path: Path) -> tuple[sparse.csr_matrix, list[str], list[str]
         genes = [g.decode() if isinstance(g, bytes) else str(g) for g in feat[key][:]]
         mat = sparse.csc_matrix((grp["data"][:], grp["indices"][:], grp["indptr"][:]), shape=shape)
     return mat.T.tocsr(), barcodes, genes
+
+
+def _read_10x_mtx_dir(mtx_dir: Path) -> tuple[sparse.csr_matrix, list[str], list[str]]:
+    mtx_file = mtx_dir / "matrix.mtx.gz" if (mtx_dir / "matrix.mtx.gz").exists() else mtx_dir / "matrix.mtx"
+    bc_file = mtx_dir / "barcodes.tsv.gz" if (mtx_dir / "barcodes.tsv.gz").exists() else mtx_dir / "barcodes.tsv"
+    ft_file = next((mtx_dir / n for n in ("features.tsv.gz", "features.tsv", "genes.tsv.gz", "genes.tsv") if (mtx_dir / n).exists()))
+    opener = lambda p: gzip.open(p, "rt", encoding="utf-8") if p.suffix == ".gz" else open(p, "r", encoding="utf-8")
+    with opener(bc_file) as f:
+        barcodes = [line.strip() for line in f if line.strip()]
+    with opener(ft_file) as f:
+        rows = [line.rstrip("\n").split("\t") for line in f if line.strip()]
+        genes = [r[1] if len(r) >= 2 else r[0] for r in rows]
+    if mtx_file.suffix == ".gz":
+        with gzip.open(mtx_file, "rb") as f:
+            mat = sp_io.mmread(f).T.tocsr()
+    else:
+        mat = sp_io.mmread(str(mtx_file)).T.tocsr()
+    return mat, barcodes, genes
 
 
 def _deduplicate_genes(mat: sparse.csr_matrix, genes: list[str]) -> tuple[sparse.csr_matrix, list[str]]:
@@ -121,11 +140,16 @@ def _assemble_slide(
     else:
         top_g = np.argsort(counts_t.var(axis=0))[::-1][: min(64, counts_t.shape[1])]
         plip_raw = np.log1p(counts_t[:, np.sort(top_g)])
-    he_feats = vis.he_feats if vis is not None else np.zeros((n_s, 8))
+    he_feats = vis.he_feats if vis is not None else np.zeros((n_s, 12))
+    porosity = vis.porosity if vis is not None else np.full(n_s, 0.50)
+    hem_od = vis.hem_od if vis is not None else np.full(n_s, 0.20)
+    eosin_od = vis.eosin_od if vis is not None else np.full(n_s, 0.20)
+    st_arr = vis.structure_tensor if vis is not None else np.zeros((n_s, 3))
 
     return SpatialSlide(
         slide_id=slide_id, genotype=genotype, coords=coords_t, counts=counts_t,
         n_tilde=n_tilde, strata=strata, plip_raw=plip_raw, he_feats=he_feats,
+        porosity=porosity, hem_od=hem_od, eosin_od=eosin_od, structure_tensor=st_arr,
         off_coords=off_coords, off_counts=off_counts, gene_names=genes, barcodes=barcodes_t,
     )
 
@@ -198,6 +222,10 @@ def align_slide_and_reference(
         counts=c_sub.astype(np.float64), n_tilde=slide.n_tilde.copy(), strata=slide.strata.copy(),
         plip_raw=slide.plip_raw.copy(), regions=slide.regions, is_boundary=slide.is_boundary,
         pig_score=slide.pig_score, he_feats=slide.he_feats.copy() if slide.he_feats is not None else None,
+        porosity=slide.porosity.copy() if slide.porosity is not None else None,
+        hem_od=slide.hem_od.copy() if slide.hem_od is not None else None,
+        eosin_od=slide.eosin_od.copy() if slide.eosin_od is not None else None,
+        structure_tensor=slide.structure_tensor.copy() if slide.structure_tensor is not None else None,
         off_coords=slide.off_coords.copy() if slide.off_coords is not None else None,
         off_counts=off_sub, gene_names=shared, barcodes=slide.barcodes,
     )
@@ -210,11 +238,17 @@ def load_visium_spaceranger(
     """Loads a 10x Visium Space Ranger outs/ directory (including peripheral in_tissue == 0 glass spots)."""
     outs = Path(outs_dir)
     raw_h5, filt_h5 = outs / "raw_feature_bc_matrix.h5", outs / "filtered_feature_bc_matrix.h5"
-    h5_path = raw_h5 if (use_raw_for_glass and raw_h5.exists()) else filt_h5
-    if not h5_path.exists():
-        raise FileNotFoundError(f"Expected raw_ or filtered_feature_bc_matrix.h5 in {outs}")
-
-    mat, barcodes, genes = _read_10x_h5(h5_path)
+    raw_dir, filt_dir = outs / "raw_feature_bc_matrix", outs / "filtered_feature_bc_matrix"
+    if use_raw_for_glass and raw_h5.exists():
+        mat, barcodes, genes = _read_10x_h5(raw_h5)
+    elif use_raw_for_glass and ((raw_dir / "matrix.mtx.gz").exists() or (raw_dir / "matrix.mtx").exists()):
+        mat, barcodes, genes = _read_10x_mtx_dir(raw_dir)
+    elif filt_h5.exists():
+        mat, barcodes, genes = _read_10x_h5(filt_h5)
+    elif (filt_dir / "matrix.mtx.gz").exists() or (filt_dir / "matrix.mtx").exists():
+        mat, barcodes, genes = _read_10x_mtx_dir(filt_dir)
+    else:
+        raise FileNotFoundError(f"Expected raw_/filtered_feature_bc_matrix(.h5 or dir) in {outs}")
     mat, genes = _deduplicate_genes(mat, genes)
     spatial_dir = outs / "spatial"
     pos_df = _read_tissue_positions(spatial_dir)

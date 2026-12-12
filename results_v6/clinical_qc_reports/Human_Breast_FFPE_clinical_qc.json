@@ -1,0 +1,55 @@
+{
+  "slide_id": "Human_Breast_FFPE",
+  "genotype": "Human_Breast_FFPE",
+  "n_tissue_spots": 2518,
+  "n_glass_spots": 752,
+  "raw_tissue_umis": 40998526.0,
+  "glass_umis_recovered": 2563067.7812692444,
+  "ambient_umis_removed": 1234990.3456759774,
+  "SPIS_score": 53.81150312237545,
+  "QC_grade": "C (Moderate Lateral Bleed - Debleeding Recommended)",
+  "recommended_action": "ALERT \u2014 Elevated lateral permeabilization bleed; mandatory somatic UMI de-bleeding prior to crosstalk calling.",
+  "lambda_um": 69.99285125732422,
+  "beta_median": 0.15621522814035416,
+  "beta_p95": 0.23486726582050327,
+  "high_bleed_spot_pct": 10.246227164416204,
+  "porosity_mean": 0.7001210699794405,
+  "porosity_iqr": 0.060250431299209595,
+  "top_phantom_lr_alerts": [
+    {
+      "ligand": "SPP1",
+      "receptor": "CD44",
+      "category": "Tumor_Macrophage_Niche",
+      "phantom_reduction_pct": 4.554699177949333,
+      "plaque_or_niche_fold_debled": 1.3005105939381902
+    },
+    {
+      "ligand": "SPP1",
+      "receptor": "ITGAV",
+      "category": "Tumor_Macrophage_Niche",
+      "phantom_reduction_pct": 4.2073518295975285,
+      "plaque_or_niche_fold_debled": 1.5223810651783367
+    },
+    {
+      "ligand": "CXCL12",
+      "receptor": "CXCR4",
+      "category": "Boundary_Stroma_Immune",
+      "phantom_reduction_pct": 4.145781139282461,
+      "plaque_or_niche_fold_debled": 1.368589500007132
+    },
+    {
+      "ligand": "VEGFA",
+      "receptor": "FLT1",
+      "category": "Boundary_Vascular_Tumor",
+      "phantom_reduction_pct": 4.0429165524593245,
+      "plaque_or_niche_fold_debled": 0.6137408334927403
+    },
+    {
+      "ligand": "C1QA",
+      "receptor": "LRP1",
+      "category": "Tumor_Macrophage_Niche",
+      "phantom_reduction_pct": 3.487839224621743,
+      "plaque_or_niche_fold_debled": 3.080689119833089
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "slide_id": "Human_GBM_FF",
+  "genotype": "Human_Brain_Glioblastoma",
+  "n_tissue_spots": 3468,
+  "n_glass_spots": 903,
+  "raw_tissue_umis": 43840898.0,
+  "glass_umis_recovered": 1774821.4646986122,
+  "ambient_umis_removed": 4383098.1631478015,
+  "SPIS_score": 66.87633397833974,
+  "QC_grade": "B (Mild Lateral Diffusion)",
+  "recommended_action": "REVIEW \u2014 Mild lateral diffusion detected; use somatic de-bled layer (counts_debled) for boundary L-R.",
+  "lambda_um": 70.00065612792969,
+  "beta_median": 0.09400038048624992,
+  "beta_p95": 0.11504005603492258,
+  "high_bleed_spot_pct": 0.0,
+  "porosity_mean": 0.6219160177131563,
+  "porosity_iqr": 0.11353573203086853,
+  "top_phantom_lr_alerts": [
+    {
+      "ligand": "FN1",
+      "receptor": "ITGAV",
+      "category": "Boundary_Meningeal_Cortex",
+      "phantom_reduction_pct": 10.324683375742786,
+      "plaque_or_niche_fold_debled": 1.6035967051680433
+    },
+    {
+      "ligand": "FN1",
+      "receptor": "ITGB1",
+      "category": "Boundary_Meningeal_Cortex",
+      "phantom_reduction_pct": 9.394985650913068,
+      "plaque_or_niche_fold_debled": 1.656206632248067
+    },
+    {
+      "ligand": "COL1A2",
+      "receptor": "CD44",
+      "category": "Boundary_Meningeal_Cortex",
+      "phantom_reduction_pct": 8.818648718787472,
+      "plaque_or_niche_fold_debled": 1.4830726787663373
+    },
+    {
+      "ligand": "MAG",
+      "receptor": "RTN4R",
+      "category": "Boundary_WhiteMatter_Neuron",
+      "phantom_reduction_pct": 8.473644778414561,
+      "plaque_or_niche_fold_debled": 2.931239142992674
+    },
+    {
+      "ligand": "COL1A1",
+      "receptor": "ITGB1",
+      "category": "Boundary_Meningeal_Cortex",
+      "phantom_reduction_pct": 7.231207951791261,
+      "plaque_or_niche_fold_debled": 2.233365876437049
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+Contrast,n_slides,M6_Mean_Glass_r,M6b_Mean_Glass_r,Mean_Delta,Rel_Gain_Pct,Wins,Wilcoxon_one_sided_p
+M6_Learned_MorphoKernel vs M6b_Learned_GlobalKernel,21,0.3627808930404446,0.33850045660782896,0.024280436432615578,7.17294052596974,14,0.010316717552974777

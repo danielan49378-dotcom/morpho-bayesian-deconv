@@ -11,6 +11,12 @@ import torch
 
 from morpho_deconv.benchmark import run_loso_benchmark
 from morpho_deconv.classical import MorphoBayesianDeconvolver
+from morpho_deconv.debleed import (
+    build_deconvolved_anndata,
+    compute_permeabilization_integrity_score,
+    generate_clinical_qc_report,
+    reconstruct_somatic_counts,
+)
 from morpho_deconv.graphs import build_spatial_graphs, fit_project_pca
 from morpho_deconv.io import align_slide_and_reference, load_anndata, load_reference_signatures, load_visium_spaceranger
 from morpho_deconv.learned import LearnedDeconvolver, build_slide_tensors
@@ -61,18 +67,26 @@ def _cmd_run_visium(args: argparse.Namespace) -> None:
     classical = MorphoBayesianDeconvolver(ref_mat, stratum_mask=smask)
     classical.fit_training_priors([slide])
     st = build_slide_tensors(slide, classical.train_anchor_w[0])
-    res = LearnedDeconvolver(classical.ref_g * classical.umi_scale, smask, args.mode, args.train_iters, args.test_iters, args.seed, args.device).fit([st]).infer(st)
+    dec = LearnedDeconvolver(classical.ref_g * classical.umi_scale, smask, args.mode, args.train_iters, args.test_iters, args.seed, args.device).fit([st])
+    res = dec.infer(st)
+    deb = reconstruct_somatic_counts(dec, st, slide.counts, slide.off_counts)
+    qc = compute_permeabilization_integrity_score(slide, res)
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     df_p = pd.DataFrame(res["p_mean"], index=slide.barcodes, columns=cell_types)
     df_p["total_cells_hat"] = res["w_mean"].sum(axis=1)
     df_p["beta_hat"] = res["beta"]
+    df_p["glass_loss_frac"] = res["glass_loss_frac"]
     df_p["mean_ci90_width"] = (res["p_hi"] - res["p_lo"]).mean(axis=1)
     df_p.to_csv(out_dir / f"{slide.slide_id}_proportions.csv")
     pd.DataFrame(res["p_lo"], index=slide.barcodes, columns=cell_types).to_csv(out_dir / f"{slide.slide_id}_ci90_low.csv")
     pd.DataFrame(res["p_hi"], index=slide.barcodes, columns=cell_types).to_csv(out_dir / f"{slide.slide_id}_ci90_high.csv")
-    print(f"Deconvolved {slide.slide_id} ({slide.coords.shape[0]} spots x {len(shared)} genes, {len(cell_types)} types) in {time.time() - t0:.1f}s -> {out_dir}")
+    pd.DataFrame(res["lfsr"], index=slide.barcodes, columns=cell_types).to_csv(out_dir / f"{slide.slide_id}_lfsr.csv")
+    adata_out = build_deconvolved_anndata(slide, res, cell_types, counts_somatic=deb["counts_somatic"])
+    adata_out.write_h5ad(out_dir / f"{slide.slide_id}_debled.h5ad")
+    generate_clinical_qc_report(slide, res, deb, out_dir=out_dir)
+    print(f"Deconvolved {slide.slide_id} ({slide.coords.shape[0]} spots x {len(shared)} genes, {len(cell_types)} types) in {time.time() - t0:.1f}s | SPIS={qc['SPIS_score']:.1f} ({qc['QC_grade']}) -> {out_dir}")
 
 
 def build_parser() -> argparse.ArgumentParser:

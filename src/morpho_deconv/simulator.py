@@ -8,7 +8,7 @@ import numpy as np
 from scipy import spatial
 
 from morpho_deconv.types import CELL_TYPES, RNA_BIOMASS, STRATUM_MASK, SpatialSlide, area_normalized_count
-from morpho_deconv.vision import patch_color_features, segment_patch_nuclei
+from morpho_deconv.vision import extract_patch_biophysics, segment_patch_nuclei
 
 
 def synthesize_he_patch(
@@ -192,11 +192,14 @@ def simulate_cohort(
         mu = y_tech[:, None] * ((mix_all @ w_true) @ ref_g + bg[None, :])
         counts_all = sr.poisson(np.maximum(sr.gamma(3.8, mu / 3.8), 1e-8)).astype(np.int32)
 
-        n_27, strata, he_feats = np.zeros(n_s), np.zeros((n_s, 3)), np.zeros((n_s, 8))
+        n_27, strata, he_feats = np.zeros(n_s), np.zeros((n_s, 3)), np.zeros((n_s, 12))
+        porosity, hem_od, eosin_od, st_arr = np.zeros(n_s), np.zeros(n_s), np.zeros(n_s), np.zeros((n_s, 3))
         for s in range(n_s):
             patch = synthesize_he_patch(w_true[s], bool(is_plaque[s]), sr, stain=stain)
             cnt_seg, st_seg = segment_patch_nuclei(patch, um_per_px=1.0)
-            n_27[s], strata[s], he_feats[s] = max(float(cnt_seg), 1.0), st_seg, patch_color_features(patch)
+            hf, por_s, hem_s, eos_s, st_s = extract_patch_biophysics(patch)
+            n_27[s], strata[s], he_feats[s] = max(float(cnt_seg), 1.0), st_seg, hf
+            porosity[s], hem_od[s], eosin_od[s], st_arr[s] = por_s, hem_s, eos_s, st_s
 
         nb_n = np.array([n_27[[j for j in nn[s] if j < n_s]].mean() for s in range(n_s)])
         n_45 = np.maximum(np.round((45.0 / 27.5) ** 2 * (0.72 * n_27 + 0.28 * nb_n) + sr.normal(0.0, 1.1, n_s)), 1.0)
@@ -213,6 +216,7 @@ def simulate_cohort(
             slide_id=s_id, genotype=geno, coords=coords, counts=counts_all[:n_s],
             regions=regions, is_boundary=is_bound, pig_score=pig,
             n_tilde=area_normalized_count(n_27, n_45), strata=strata, plip_raw=plip, he_feats=he_feats,
+            porosity=porosity, hem_od=hem_od, eosin_od=eosin_od, structure_tensor=st_arr,
             off_coords=off_coords, off_counts=counts_all[n_s:],
             gene_names=[f"Gene_{g:03d}" for g in range(n_genes)],
             barcodes=[f"{s_id}_spot_{idx:04d}" for idx in range(n_s)],
