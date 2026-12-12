@@ -3,8 +3,10 @@
 **Morphology-Coupled Spatial Transcriptomics De-bleeding, Somatic UMI Recovery, & Quantitative Cell-Type Deconvolution**
 
 ## Manuscript & Reproducible Paper (`paper/` & `docs/`)
-- **Compiled Preprint PDF:** [paper/morpho_deconv_paper_v6.pdf](paper/morpho_deconv_paper_v6.pdf)
+- **GitHub-Readable Manuscript (with embedded figures):** [paper/morpho_deconv_paper_v6.md](paper/morpho_deconv_paper_v6.md)
+- **Compiled Preprint PDF (click "View raw" to download if large):** [paper/morpho_deconv_paper_v6.pdf](paper/morpho_deconv_paper_v6.pdf)
 - **LaTeX Source & Bibliography:** [paper/morpho_deconv_paper.tex](paper/morpho_deconv_paper.tex) & [paper/references.bib](paper/references.bib)
+- **Glossary & File Guide:** [GLOSSARY.md](GLOSSARY.md)
 - **Companion Documents:** [docs/science_fair_submission_v6.pdf](docs/science_fair_submission_v6.pdf) | [docs/complete_study_guide_v6.pdf](docs/complete_study_guide_v6.pdf) | [docs/judge_pitch_playbook_v6.pdf](docs/judge_pitch_playbook_v6.pdf)
 - **Rebuild Figures & PDFs Locally:**
   ```bash
