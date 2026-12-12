@@ -24,6 +24,9 @@ data/
 results_visium_demo/data/
 paper/morpho_deconv_paper.html
 paper/build_big_docs_v6.py
-docs/*.pdf
+paper/build_paper_pdf.py
+paper/equations/
+docs/
+results_check/
 *.html
 poster/

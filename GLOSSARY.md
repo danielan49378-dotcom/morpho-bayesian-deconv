@@ -61,13 +61,12 @@ A plain-English guide to the versions, files, and key terms in **morpho-deconv**
 * `generate_clinical_qc_showcase.py`: Generates showcase clinical SPIS QC reports on 4 real tissues (`results_v6/clinical_qc_reports/`).
 * `fetch_visium_mouse_brain.py`, `run_multislide_visium_v4.py`, `run_xenium_and_5xfad_validation.py`, `run_full_14slide_5xfad_trial.py`: Dataset downloaders and supporting validation scripts.
 
-### Paper and Diagrams (`paper/` and `docs/`)
+### Paper (`paper/`)
 * `paper/morpho_deconv_paper_v6.md`: GitHub-readable Markdown version of the manuscript with embedded figures.
-* `paper/morpho_deconv_paper_v6.pdf`: Compiled 10-page PDF manuscript (click "View raw" or download if GitHub's inline viewer times out on large PDFs).
+* `paper/morpho_deconv_paper_v6.pdf`: Compiled 10-page PDF manuscript (click "View raw" or download if GitHub's inline viewer times out).
 * `paper/morpho_deconv_paper.tex` & `paper/references.bib`: LaTeX source and BibTeX bibliography.
-* `paper/generate_paper_figures.py` & `paper/build_paper_pdf.py`: Scripts to rebuild all figures, equations, and the manuscript PDF locally.
-* `paper/figures/` & `paper/equations/`: All 7 PNG figures and 4 SVG equations.
-* `docs/*.png`: Pipeline and architecture diagrams.
+* `paper/generate_paper_figures.py`: Script to rebuild all 7 publication figures from the `results*` CSVs.
+* `paper/figures/`: All 7 PNG figures.
 
 ### Output Directories (`results*`)
 * `results/`: LOSO-CV metrics, HC1 calibration, beta recovery, and Visium HD scaling files.

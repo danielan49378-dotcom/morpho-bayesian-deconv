@@ -2,15 +2,14 @@
 
 **Morphology-Coupled Spatial Transcriptomics De-bleeding, Somatic UMI Recovery, & Quantitative Cell-Type Deconvolution**
 
-## Manuscript & Reproducible Paper (`paper/`)
-- **GitHub-Readable Manuscript (with embedded figures):** [paper/morpho_deconv_paper_v6.md](paper/morpho_deconv_paper_v6.md)
-- **Compiled Preprint PDF (click "View raw" to download if large):** [paper/morpho_deconv_paper_v6.pdf](paper/morpho_deconv_paper_v6.pdf)
+## Manuscript (`paper/`)
+- **GitHub-Readable Manuscript:** [paper/morpho_deconv_paper_v6.md](paper/morpho_deconv_paper_v6.md)
+- **Compiled Preprint PDF (click "View raw" to download):** [paper/morpho_deconv_paper_v6.pdf](paper/morpho_deconv_paper_v6.pdf)
 - **LaTeX Source & Bibliography:** [paper/morpho_deconv_paper.tex](paper/morpho_deconv_paper.tex) & [paper/references.bib](paper/references.bib)
 - **Glossary & File Guide:** [GLOSSARY.md](GLOSSARY.md)
-- **Rebuild Figures & PDF Locally:**
+- **Rebuild Manuscript Figures:**
   ```bash
   python paper/generate_paper_figures.py
-  python paper/build_paper_pdf.py
   ```
 
 `morpho-deconv` solves the **coupled spatial inverse problem** in capture-based spatial transcriptomics (10x Visium FF/FFPE, CytAssist, and Visium HD): jointly deconvolving true somatic gene expression and cell-type abundances while recovering lateral mRNA diffusion across porous H&E tissue microenvironments and bare-glass capture boundaries.
