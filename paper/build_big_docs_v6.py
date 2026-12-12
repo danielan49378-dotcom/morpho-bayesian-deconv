@@ -1,4 +1,4 @@
-"""Compile the 3 companion v6.0.0 documents (Science Fair Submission, Study Guide, Judge Playbook) to PDF."""
+"""Compile the 3 companion v6.0.0 research documents (Executive Summary, Technical Reference, Technical FAQ) to PDF."""
 from __future__ import annotations
 
 import shutil
@@ -195,7 +195,7 @@ def build_science_fair_html() -> str:
     eq4 = load_svg("eq4_hc1_sandwich.svg")
 
     body = f"""
-<h1 class="sec">1. Official ISEF Abstract ({wc} Words &mdash; &le;250-Word Compliant)</h1>
+<h1 class="sec">1. Executive Summary</h1>
 <div class="box-blue">
   <p>{abstract_text}</p>
 </div>
@@ -254,15 +254,15 @@ def build_science_fair_html() -> str:
   <figcaption><strong>Figure 5.</strong> <code>GSE209583</code> raw-count check, Dual Xenium cross-platform MAE, and 100k-bin Visium HD scaling.</figcaption>
 </figure>
 
-<h1 class="sec">6. ISEF Safety, Ethics &amp; Reproducibility Statement</h1>
+<h1 class="sec">6. Data Ethics &amp; Reproducibility Statement</h1>
 <div class="box-green">
-  <p><strong>No Wet-Lab or Biohazard Risk:</strong> All experiments use strictly de-identified, publicly available datasets (10x Genomics Space Ranger public datasets, Allen Institute / BICCN MOp snRNA-seq, GEO <code>GSE209583</code>, and 10x Xenium). No live animals, human tissue handling, or wet-lab reagents were used. All code and 13/13 passing <code>pytest</code> checks are released under an MIT license.</p>
+  <p><strong>Public De-Identified Data:</strong> All experiments use strictly de-identified, publicly available datasets (10x Genomics Space Ranger public datasets, Allen Institute / BICCN MOp snRNA-seq, GEO <code>GSE209583</code>, and 10x Xenium). No live animals, human tissue handling, or wet-lab reagents were used. All code and 13/13 passing <code>pytest</code> checks are released under an MIT license.</p>
 </div>
 """
     return wrap_doc(
-        "morpho-deconv v6.0.0 — Science Fair Submission",
-        "Science Fair Submission Package: Histology-Guided Spatial Deconvolution &amp; De-bleeding",
-        "<strong>Daniel An</strong> &nbsp;&bull;&nbsp; <code>morpho-deconv</code> v6.0.0 &nbsp;&bull;&nbsp; December 2026 &nbsp;&bull;&nbsp; ISEF Computational Biology &amp; Bioinformatics",
+        "morpho-deconv v6.0.0 — Research Executive Summary",
+        "Research Executive Summary: Histology-Guided Spatial Deconvolution &amp; De-bleeding",
+        "<strong>Daniel An</strong> &nbsp;&bull;&nbsp; <code>morpho-deconv</code> v6.0.0 &nbsp;&bull;&nbsp; December 2026 &nbsp;&bull;&nbsp; Computational Biology &amp; Spatial Transcriptomics",
         body,
     )
 
@@ -317,7 +317,7 @@ def build_study_guide_html() -> str:
   <li><strong>Dual Xenium &amp; Clinical SPIS QC:</strong> Gate A improves Mouse Brain Xenium Pearson <em>r</em> (0.5266 &rarr; 0.5353, MAE 0.0481); Breast Xenium reaches MAE 0.0423 (<em>r</em> = 0.6931). Clinical QC grades <code>Human_GBM_FF</code> (66.9 B), <code>Human_Breast_FFPE</code> (53.8 C), <code>Human_Prostate_Cancer_FFPE</code> (72.2 B), and <code>5xFAD_Rep1_Sec1</code> (91.9 A).</li>
 </ul>
 
-<h1 class="sec">6. Quick Self-Test Quiz</h1>
+<h1 class="sec">6. Verification &amp; Methodological Checks</h1>
 <ol>
   <li><strong>Why do raw glass-to-tissue UMI ratios fail as transcript mobility biomarkers?</strong><br/><em>Answer:</em> Abundant and spatially clustered (high Moran&rsquo;s I) genes bleed onto glass by mass action. Controlling for both collapses raw ratios to &rho; = 0.031 (<em>p</em> = 0.316), whereas inverse-solved <em>d<sub>g</sub></em> keeps &rho; = +0.391 (<em>p</em> = 8.14e-4).</li>
   <li><strong>How do we know Gate A and Gate B don&rsquo;t leak ground truth or change matched LOSO-CV?</strong><br/><em>Answer:</em> They only inspect unlabeled slide marginals, and on matched brain folds both stay below threshold (<em>s</em><sub>plat</sub> = 0.421 &lt; 0.85, &Delta;<sub>strata</sub> = 0.0793 &lt; 0.30).</li>
@@ -326,33 +326,33 @@ def build_study_guide_html() -> str:
 </ol>
 """
     return wrap_doc(
-        "morpho-deconv v6.0.0 — Complete Study Guide",
-        "Complete Study Guide: <code>morpho-deconv</code> v6.0.0",
-        "<strong>Daniel An</strong> &nbsp;&bull;&nbsp; Biology, Math, Codebase Map, Key Findings &amp; Quiz",
+        "morpho-deconv v6.0.0 — Technical Reference Guide",
+        "Technical Reference Guide: <code>morpho-deconv</code> v6.0.0",
+        "<strong>Daniel An</strong> &nbsp;&bull;&nbsp; Biology, Mathematical Formulation, Ablations &amp; Key Findings",
         body,
     )
 
 
 def build_playbook_html() -> str:
     body = """
-<h1 class="sec">Part 1. Three Timed Judge Pitches (v6.0.0)</h1>
+<h1 class="sec">Part 1. Project Overviews</h1>
 
 <div class="box-blue">
-  <p><strong>Pitch 1 &mdash; Generalist Judge (90 Seconds):</strong><br/>
-  &ldquo;Spatial transcriptomics maps which genes are active across a tissue slice alongside a microscope image. When labs permeabilize tissue to capture RNA, molecules leak sideways&mdash;like watercolor bleeding on wet paper. That bleed blurs Alzheimer&rsquo;s plaques and makes tumor edges look like immune cells are signaling when they aren&rsquo;t. Standard tools either ignore bleeding or blur the whole tissue uniformly. My tool, <code>morpho-deconv</code>, uses tissue porosity from the microscope image and empty bare-glass spots around the tissue as sensors to reverse that diffusion. Across 12 cross-validation folds it beat all 8 competing methods 12 out of 12 times, across 21 human and mouse slides it recovered 34 million leaked UMIs, and in breast cancer it cut false tumor&ndash;immune crosstalk by up to 6.35% while generating automated QC grades.&rdquo;</p>
+  <p><strong>High-Level Summary:</strong><br/>
+  Spatial transcriptomics maps which genes are active across a tissue slice alongside a microscope image. When tissue is permeabilized to capture RNA, molecules leak sideways into neighboring spots and bare glass, blurring Alzheimer&rsquo;s plaques and making tumor borders look like immune cells are signaling when they are not. Standard tools either ignore bleeding or blur the whole tissue uniformly. <code>morpho-deconv</code> uses tissue porosity from the microscope image and empty bare-glass spots around the tissue as physical sensors to reverse that diffusion. Across 12 cross-validation folds it achieved the lowest error against 8 competing methods, across 21 human and mouse slides it recovered 34.24M leaked UMIs, and in breast cancer it cut false tumor&ndash;immune crosstalk by up to 6.35% while generating automated QC grades.</p>
 </div>
 
 <div class="box-blue">
-  <p><strong>Pitch 2 &mdash; Science-Literate / Bio &amp; ML Judge (3&ndash;5 Minutes):</strong><br/>
-  &ldquo;Reference-based deconvolvers like RCTD, Cell2location, and Tangram assume closed spots with zero export, while SpotClean applies uniform two-step smoothing without looking at histology. <code>morpho-deconv</code> v6.0.0 solves the coupled open-boundary problem: bleed fraction &beta;<sub>i</sub> and edge weights K<sub>ij</sub> depend on OpenCV H&amp;E nuclear density and Beer&ndash;Lambert porosity, trained jointly on tissue spots and bare-glass border spots. In a 9-model LOSO-CV benchmark, M6 beat every comparator across all 12 folds (MAE 0.0105, Wilcoxon <em>p</em>=4.88e-4). Ablations on 6 real Visium slides show that removing bleed heterogeneity drops unseen glass prediction by &minus;0.067, and closing the boundary drops it to zero. Across 21 Space Ranger slides, I also found why simple glass/tissue ratios fail: controlling for expression level and Moran&rsquo;s I collapses raw ratios (<em>p</em>=0.316), whereas inverse-solved diffusivity <em>d<sub>g</sub></em> keeps cytoplasmic enrichment (&rho;=+0.391, <em>p</em>=8.14e-4). Finally, I validated L&ndash;R de-bleeding on 17-type Breast Cancer Visium, caught mislabeled 5xFAD controls in <code>GSE209583</code>, scaled to 100k Visium HD bins in 24 seconds with 736 MB RAM, and built automated clinical SPIS QC reports.&rdquo;</p>
+  <p><strong>Methods Summary:</strong><br/>
+  Reference-based deconvolvers like RCTD, Cell2location, and Tangram assume closed spots with zero export, while SpotClean applies uniform two-step smoothing without looking at histology. <code>morpho-deconv</code> v6.0.0 solves the coupled open-boundary problem: bleed fraction &beta;<sub>i</sub> and edge weights K<sub>ij</sub> depend on OpenCV H&amp;E nuclear density and Beer&ndash;Lambert porosity, trained jointly on tissue spots and bare-glass border spots. In a 9-model LOSO-CV benchmark, M6 beat every comparator across all 12 folds (MAE 0.0105, Wilcoxon <em>p</em>=4.88e-4). Ablations on 6 real Visium slides show that removing bleed heterogeneity drops unseen glass prediction by &minus;0.067, and closing the boundary drops it to zero. Across 21 Space Ranger slides, controlling for expression level and Moran&rsquo;s I collapses raw glass/tissue ratios (<em>p</em>=0.316), whereas inverse-solved diffusivity <em>d<sub>g</sub></em> keeps cytoplasmic enrichment (&rho;=+0.391, <em>p</em>=8.14e-4). Downstream validation covers 17-type Breast Cancer Visium L&ndash;R de-bleeding, raw-count auditing of 14 <code>GSE209583</code> 5xFAD slides, 100k-bin Visium HD scaling in 24 seconds with 736.5 MB RAM, and automated clinical SPIS QC reports.</p>
 </div>
 
 <div class="box-blue">
-  <p><strong>Pitch 3 &mdash; Technical / Domain Expert (~10 Minutes):</strong><br/>
-  Walk through: (1) Two-stage stop-gradient Empirical Bayes + 60-step dispersion pass preventing variance collapse; (2) Unlabeled marginal checks Gate A (<em>s</em><sub>plat</sub>&ge;0.85) &amp; Gate B (&Delta;<sub>strata</sub>&ge;0.30) staying off on matched folds (0.421 / 0.0793) while helping on 120.5k-cell Mouse Brain Xenium (+0.0087 Pearson <em>r</em>); (3) Exact <code>float64</code> M&uuml;ller (2013) HC1 sandwich intervals giving 86.5%&ndash;88.0% 90% HPD coverage under OOD stress with no manual multipliers; (4) Confounder-controlled partial Spearman mobility law; and (5) Raw-count audit of <code>GSE209583</code> exposing <code>GSM6380084/85</code> and low-depth <code>hNSC</code> slides.</p>
+  <p><strong>Technical Highlights:</strong><br/>
+  (1) Two-stage stop-gradient Empirical Bayes + 60-step dispersion pass preventing variance collapse; (2) Unlabeled marginal checks Gate A (<em>s</em><sub>plat</sub>&ge;0.85) &amp; Gate B (&Delta;<sub>strata</sub>&ge;0.30) staying off on matched folds (0.421 / 0.0793) while improving 120.5k-cell Mouse Brain Xenium Pearson <em>r</em> (+0.0087); (3) Exact <code>float64</code> M&uuml;ller (2013) HC1 sandwich intervals giving 86.5%&ndash;88.0% 90% HPD coverage under OOD stress with no manual multipliers; (4) Confounder-controlled partial Spearman mobility law; and (5) Raw-count audit of <code>GSE209583</code> exposing <code>GSM6380084/85</code> and low-depth <code>hNSC</code> slides.</p>
 </div>
 
-<h1 class="sec">Part 2. Tough Judge Q&amp;A Defense Bank</h1>
+<h1 class="sec">Part 2. Technical &amp; Methodological FAQ</h1>
 
 <div class="qa-card">
   <div class="qa-q">Q1. Why didn&rsquo;t you beat RCTD on Mouse Brain Xenium MAE or M0 on Breast Xenium MAE?</div>
@@ -379,7 +379,7 @@ def build_playbook_html() -> str:
   <div>All baselines (<code>Ext_NNLS</code>, <code>Ext_SpotClean_2Step</code>, <code>Ext_RCTD_PoissonLN</code>, <code>Ext_Cell2loc_NB</code>, <code>Ext_Tangram_KL</code>) run inside the same train/eval harness, and <code>pytest</code> overwrites every ground-truth array with <code>NaN</code>s to confirm bitwise identical predictions for every non-oracle model.</div>
 </div>
 
-<h1 class="sec">Part 3. Codebase Map &amp; 5-Day Fair Prep</h1>
+<h1 class="sec">Part 3. Codebase Reference Map</h1>
 <div class="table-wrap">
   <table>
     <thead><tr><th>File</th><th>Role in <code>morpho-deconv</code> v6.0.0</th></tr></thead>
@@ -392,12 +392,11 @@ def build_playbook_html() -> str:
     </tbody>
   </table>
 </div>
-<p><strong>5-Day Prep Schedule:</strong> Day 1: Practice Pitch 1 &amp; 2 aloud; Day 2: Walk through Fig 1 &amp; Fig 2 + ablation logic; Day 3: Review the 20-slide mobility law &amp; <code>GSE209583</code> raw-count check; Day 4: Drill Q1&ndash;Q5 without notes; Day 5: Run a 3-minute board walkthrough + clinical SPIS QC demo.</p>
 """
     return wrap_doc(
-        "morpho-deconv v6.0.0 — Judge Pitch & Playbook",
-        "Science Fair Judging Playbook &amp; Project Mastery Guide",
-        "<strong>Daniel An</strong> &nbsp;&bull;&nbsp; <code>morpho-deconv</code> v6.0.0 &nbsp;&bull;&nbsp; Timed Pitches, Q&amp;A Defense &amp; Codebase Map",
+        "morpho-deconv v6.0.0 — Technical FAQ & Architecture Brief",
+        "Technical FAQ &amp; Architecture Brief",
+        "<strong>Daniel An</strong> &nbsp;&bull;&nbsp; <code>morpho-deconv</code> v6.0.0 &nbsp;&bull;&nbsp; Overviews, Methodological FAQ &amp; Codebase Map",
         body,
     )
 
@@ -427,9 +426,9 @@ def compile_doc(browser: Path, name_stem: str, html_content: str) -> None:
 def main() -> None:
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     browser = find_browser()
-    compile_doc(browser, "science_fair_submission_v6", build_science_fair_html())
-    compile_doc(browser, "complete_study_guide_v6", build_study_guide_html())
-    compile_doc(browser, "judge_pitch_playbook_v6", build_playbook_html())
+    compile_doc(browser, "research_executive_summary_v6", build_science_fair_html())
+    compile_doc(browser, "technical_reference_guide_v6", build_study_guide_html())
+    compile_doc(browser, "technical_faq_and_brief_v6", build_playbook_html())
 
 
 if __name__ == "__main__":

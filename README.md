@@ -7,7 +7,7 @@
 - **Compiled Preprint PDF (click "View raw" to download if large):** [paper/morpho_deconv_paper_v6.pdf](paper/morpho_deconv_paper_v6.pdf)
 - **LaTeX Source & Bibliography:** [paper/morpho_deconv_paper.tex](paper/morpho_deconv_paper.tex) & [paper/references.bib](paper/references.bib)
 - **Glossary & File Guide:** [GLOSSARY.md](GLOSSARY.md)
-- **Companion Documents:** [docs/science_fair_submission_v6.pdf](docs/science_fair_submission_v6.pdf) | [docs/complete_study_guide_v6.pdf](docs/complete_study_guide_v6.pdf) | [docs/judge_pitch_playbook_v6.pdf](docs/judge_pitch_playbook_v6.pdf)
+- **Companion Documents:** [docs/research_executive_summary_v6.pdf](docs/research_executive_summary_v6.pdf) | [docs/technical_reference_guide_v6.pdf](docs/technical_reference_guide_v6.pdf) | [docs/technical_faq_and_brief_v6.pdf](docs/technical_faq_and_brief_v6.pdf)
 - **Rebuild Figures & PDFs Locally:**
   ```bash
   python paper/generate_paper_figures.py

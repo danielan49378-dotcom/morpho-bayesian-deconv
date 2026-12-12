@@ -67,9 +67,9 @@ A plain-English guide to the versions, files, and key terms in **morpho-deconv**
 * `paper/morpho_deconv_paper.tex` & `paper/references.bib`: LaTeX source and BibTeX bibliography.
 * `paper/generate_paper_figures.py`, `paper/build_paper_pdf.py`, `paper/build_big_docs_v6.py`: Scripts to rebuild all figures, equations, and PDFs locally.
 * `paper/figures/` & `paper/equations/`: All 7 PNG figures and 4 SVG equations.
-* `docs/science_fair_submission_v6.pdf`: 4-page science fair submission package.
-* `docs/complete_study_guide_v6.pdf`: 3-page deep-dive study guide and quiz.
-* `docs/judge_pitch_playbook_v6.pdf`: 2-page judging pitches and Q&A guide.
+* `docs/research_executive_summary_v6.pdf`: 4-page research executive summary covering hypotheses, methods, and multi-cohort results.
+* `docs/technical_reference_guide_v6.pdf`: 3-page technical reference guide covering biology, mathematical formulation, ablations, and verification.
+* `docs/technical_faq_and_brief_v6.pdf`: 2-page technical FAQ, method overviews, and codebase reference map.
 * `docs/*.png`: Pipeline and architecture diagrams.
 
 ### Output Directories (`results*`)
